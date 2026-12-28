@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>*runKalimba v1f2a*</title>
+    <style>
+        :root {
+            --bg-color: #0e1621;
+            --container-bg: #151921;
+            --accent-color: #00a884;
+            --text-color: #e9edef;
+            --border-color: #30363d;
+        }
+        * { box-sizing: border-box; }
+        body {
+            background: var(--bg-color);
+            color: var(--text-color);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        .container {
+            width: 100%;
+            max-width: 540px;
+            background: var(--container-bg);
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        /* ── Вкладки ─────────────────────────────────────────────── */
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border-color);
+            background: #1c222b;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        .tab {
+            flex: 1;
+            padding: 14px 10px;
+            background: none;
+            border: none;
+            color: #7d8590;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            position: relative;
+            transition: color 0.15s, background 0.15s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .tab:hover { background: #20262d; color: var(--text-color); }
+        .tab.active { color: var(--accent-color); }
+        .tab.active::after {
+            content: '';
+            position: absolute;
+            left: 0; right: 0; bottom: 0;
+            height: 2px;
+            background: var(--accent-color);
+        }
+        .tab .badge {
+            font-size: 10px;
+            padding: 1px 6px;
+            border-radius: 6px;
+            background: #24303f;
+            color: #58a6ff;
+            border: 1px solid var(--border-color);
+        }
+        .tab .badge.ok { color: #2ea44f; background: rgba(46,164,79,.12); border-color: rgba(46,164,79,.35); }
+        .tab .badge.warn { color: #e3b341; background: rgba(227,179,65,.12); border-color: rgba(227,179,65,.35); }
+
+        /* ── Панели ──────────────────────────────────────────────── */
+        .panels { flex: 1; padding: 20px; overflow-y: auto; }
+        .panel { display: none; flex-direction: column; gap: 8px; }
+        .panel.active { display: flex; }
+        .panel h2 { margin: 0 0 4px; font-size: 18px; text-align: center; }
+        .panel .sub {
+            text-align: center;
+            color: #7d8590;
+            font-size: 13px;
+            line-height: 1.45;
+            margin-bottom: 10px;
+        }
+
+        input, textarea {
+            width: 100%;
+            padding: 14px;
+            margin: 6px 0;
+            background: #20262d;
+            border: 1px solid var(--border-color);
+            color: white;
+            border-radius: 10px;
+            font-size: 15px;
+            outline: none;
+            font-family: inherit;
+        }
+        input:focus, textarea:focus { border-color: var(--accent-color); }
+        textarea {
+            min-height: 90px;
+            resize: vertical;
+            font-family: ui-monospace, "SF Mono", Menlo, monospace;
+            font-size: 12px;
+        }
+        label { font-size: 12px; color: #7d8590; display: block; margin-top: 10px; }
+
+        .btn-A1 {
+            width: 100%;
+            padding: 14px;
+            background: var(--accent-color);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            margin-top: 6px;
+        }
+        .btn-A1:active { opacity: 0.7; }
+        .btn-A1.secondary { background: #30363d; }
+        .btn-A1.danger { background: #da3637; }
+        .btn-A1:disabled { opacity: 0.5; cursor: not-allowed; }
+        .row { display: flex; gap: 8px; }
+        .row .btn-A1 { flex: 1; }
+
+        .divider-text {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            color: #7d8590;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin: 14px 0 6px;
+        }
+        .divider-text::before,
+        .divider-text::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: var(--border-color);
+        }
+
+        .identity-box {
+            width: 100%;
+            background: #1c222b;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 14px;
+            text-align: center;
+            margin-top: 10px;
+        }
+        .identity-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #7d8590;
+            font-weight: 600;
+        }
+        .identity-uid {
+            font-family: ui-monospace, "SF Mono", Menlo, monospace;
+            font-size: 14px;
+            color: #58a6ff;
+            word-break: break-all;
+            background: #24303f;
+            padding: 10px;
+            border-radius: 8px;
+            margin: 8px 0;
+            cursor: pointer;
+            user-select: all;
+        }
+        .identity-hint {
+            font-size: 12px;
+            color: #7d8590;
+            line-height: 1.4;
+            margin-top: 8px;
+        }
+
+        .status {
+            font-size: 13px;
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            display: none;
+            word-break: break-word;
+        }
+        .status.ok    { display: block; background: rgba(46,164,79,.15);  color: #2ea44f; border: 1px solid rgba(46,164,79,.35); }
+        .status.err   { display: block; background: rgba(218,54,55,.15);  color: #f85149; border: 1px solid rgba(218,54,55,.35); }
+        .status.info  { display: block; background: rgba(56,139,253,.15); color: #58a6ff; border: 1px solid rgba(56,139,253,.35); }
+
+        .hidden { display: none !important; }
+        .back-link {
+            display: block;
+            text-align: center;
+            color: #58a6ff;
+            font-size: 13px;
+            margin-top: 16px;
+            text-decoration: none;
+        }
+        .back-link:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <!-- Вкладки -->
+    <div class="tabs" role="tablist">
+        <button class="tab active" id="tab-profile" role="tab" aria-selected="true" onclick="switchTab('profile')">
+            <span>👤 Профиль</span>
+            <span class="badge" id="badgeProfile">—</span>
+        </button>
+        <button class="tab" id="tab-config" role="tab" aria-selected="false" onclick="switchTab('config')">
+            <span>🗜️ Конфиг</span>
+            <span class="badge" id="badgeConfig">—</span>
+        </button>
+    </div>
+
+    <div class="panels">
+
+        <!-- ══════════════ ВКЛАДКА 1: ПРОФИЛЬ ══════════════ -->
+        <div class="panel active" id="panel-profile" role="tabpanel">
+            <h2>👤 Криптографический профиль</h2>
+            <div class="sub">
+                ECDSA P-256. Приватный ключ остаётся только в этом браузере (IndexedDB).<br>
+                ID — отпечаток публичного ключа, его нельзя подделать.
+            </div>
+
+            <!-- Личности нет -->
+            <div id="state-none">
+                <input type="text" id="displayNameInput" maxlength="24" placeholder="Отображаемое имя (необязательно)">
+                <button type="button" class="btn-A1" id="createBtn" onclick="createIdentityFlow()">✨ Создать новую личность</button>
+                <div class="divider-text">или</div>
+                <button type="button" class="btn-A1 secondary" onclick="importIdentityFlow()">📥 Импортировать ключ</button>
+            </div>
+
+            <!-- Личность есть -->
+            <div id="state-have" class="hidden">
+                <div class="identity-box">
+                    <div class="identity-label">Ваш ID (отпечаток ключа)</div>
+                    <div id="identityUid" class="identity-uid" onclick="copyOwnUid()" title="Нажмите, чтобы скопировать">—</div>
+                    <div class="identity-label" style="margin-top:6px;">Отображаемое имя</div>
+                    <div id="identityName" style="font-size:15px; margin-top:4px;">—</div>
+                    <div class="identity-hint">
+                        Этот ID нельзя подделать без вашего приватного ключа.<br>
+                        Сообщения подписываются ключом и проверяются у всех.
+                    </div>
+                </div>
+
+                <button type="button" class="btn-A1" onclick="verifyIdentityFlow()">🧪 Проверить подпись</button>
+                <div class="row">
+                    <button type="button" class="btn-A1 secondary" onclick="exportIdentityFlow()">📤 Экспорт</button>
+                    <button type="button" class="btn-A1 secondary" onclick="importIdentityFlow()">📥 Импорт</button>
+                </div>
+                <button type="button" class="btn-A1 danger" onclick="resetIdentityFlow()">🗑️ Сбросить личность</button>
+            </div>
+
+            <div id="statusProfile" class="status"></div>
+        </div>
+
+        <!-- ══════════════ ВКЛАДКА 2: КОНФИГ ══════════════ -->
+        <div class="panel" id="panel-config" role="tabpanel">
+            <h2>🗜️ Конфиг: gistId + token</h2>
+            <div class="sub">
+                Упаковка в JSON. Можно сохранить открытым или зашифровать паролем
+                (AES-256-CBC, PBKDF2-SHA-256, 100 000 итераций).
+            </div>
+
+            <label>Gist ID</label>
+            <input type="text" id="gistId" placeholder="336402aaf7f31fecfe6653a516491e04">
+
+            <label>GitHub Token (ghp_...)</label>
+            <input type="text" id="token" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx">
+
+            <label>Пароль для шифрования (необязательно)</label>
+            <input type="password" id="password" placeholder="Оставьте пустым — сохранить открытым">
+
+            <button type="button" class="btn-A1" id="packBtn" onclick="packConfig()">📦 Упаковать и скачать</button>
+
+            <!-- Блок распаковки скрыт; чтобы вернуть — уберите class="hidden" -->
+            <div id="unpack-block" class="hidden">
+                <div class="divider-text">распаковать</div>
+
+                <input type="file" id="unpackFile" accept=".json,application/json" onchange="unpackConfig()">
+                <label>Пароль (если файл зашифрован)</label>
+                <input type="password" id="unpackPassword" placeholder="Пароль от конфига">
+
+                <textarea id="output" readonly placeholder="Результат распаковки появится здесь..."></textarea>
+                <button type="button" class="btn-A1 secondary" onclick="downloadUnpacked()">📤 Скачать распакованный JSON</button>
+            </div>
+
+            <div id="statusConfig" class="status"></div>
+        </div>
+
+    </div>
+
+    <a class="back-link" href="dsk-12.html">➡️ Перейти в чат</a>
+</div>
+
+<script>
+// =========================================================================
+// ОБЩИЕ КОНСТАНТЫ (совпадают с dsk-12.html)
+// =========================================================================
+const IDB_NAME = 'cryptochat_keys';
+const IDB_STORE = 'keys';
+const IDB_KEY = 'identity';
+const ECDSA_PARAMS = { name: 'ECDSA', namedCurve: 'P-256' };
+
+// =========================================================================
+// ВКЛАДКИ
+// =========================================================================
+function switchTab(name) {
+    const isProfile = name === 'profile';
+    document.getElementById('tab-profile').classList.toggle('active', isProfile);
+    document.getElementById('tab-config').classList.toggle('active', !isProfile);
+    document.getElementById('tab-profile').setAttribute('aria-selected', isProfile);
+    document.getElementById('tab-config').setAttribute('aria-selected', !isProfile);
+    document.getElementById('panel-profile').classList.toggle('active', isProfile);
+    document.getElementById('panel-config').classList.toggle('active', !isProfile);
+    document.getElementById('statusProfile').className = 'status';
+    document.getElementById('statusConfig').className = 'status';
+}
+
+// =========================================================================
+// УТИЛИТЫ: Base64, статус
+// =========================================================================
+function b64encode(bytes) {
+    let s = '';
+    const arr = new Uint8Array(bytes);
+    for (let i = 0; i < arr.length; i++) s += String.fromCharCode(arr[i]);
+    return btoa(s);
+}
+function b64decode(str) {
+    return Uint8Array.from(atob(str), c => c.charCodeAt(0));
+}
+function sanitizeToken(raw) {
+    return (raw || '').replace(/[^\x21-\x7E]/g, '').trim();
+}
+
+function showStatus(panel, text, kind) {
+    const el = document.getElementById(panel === 'profile' ? 'statusProfile' : 'statusConfig');
+    el.className = 'status ' + (kind || 'info');
+    el.textContent = text;
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.className = 'status'; el.textContent = ''; }, 7000);
+}
+
+// =========================================================================
+// IndexedDB
+// =========================================================================
+function openKeyDB() {
+    return new Promise((resolve, reject) => {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+async function idbPut(key, value) {
+    const db = await openKeyDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(value, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+async function idbGet(key) {
+    const db = await openKeyDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+    });
+}
+async function idbDelete(key) {
+    const db = await openKeyDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).delete(key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+// =========================================================================
+// ECDSA — те же функции, что в чате
+// =========================================================================
+async function computeUid(pubB64) {
+    const hash = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(pubB64)
+    );
+    return [...new Uint8Array(hash)]
+        .slice(0, 8)
+        .map(b => b.toString(16).padStart(2, '0'))
+        .join('');
+}
+async function sha256Bytes(str) {
+    return await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+}
+async function createIdentity(displayName) {
+    const keyPair = await crypto.subtle.generateKey(ECDSA_PARAMS, true, ['sign', 'verify']);
+    const pubRaw = await crypto.subtle.exportKey('spki', keyPair.publicKey);
+    const privRaw = await crypto.subtle.exportKey('pkcs8', keyPair.privateKey);
+    const pubB64 = b64encode(pubRaw);
+    const privB64 = b64encode(privRaw);
+    const uid = await computeUid(pubB64);
+    const identity = {
+        uid,
+        pubB64,
+        privB64,
+        displayName: (displayName || '').trim() || uid,
+        createdAt: Date.now()
+    };
+    await idbPut(IDB_KEY, identity);
+    return identity;
+}
+async function importKeyPair(identity) {
+    const publicKey = await crypto.subtle.importKey(
+        'spki', b64decode(identity.pubB64), ECDSA_PARAMS, false, ['verify']
+    );
+    const privateKey = await crypto.subtle.importKey(
+        'pkcs8', b64decode(identity.privB64), ECDSA_PARAMS, false, ['sign']
+    );
+    return { publicKey, privateKey };
+}
+async function signBytes(privKey, bytes) {
+    const sigRaw = await crypto.subtle.sign(
+        { name: 'ECDSA', hash: 'SHA-256' }, privKey, bytes
+    );
+    return b64encode(sigRaw);
+}
+async function verifyBytes(pubKey, sigB64, bytes) {
+    try {
+        return await crypto.subtle.verify(
+            { name: 'ECDSA', hash: 'SHA-256' }, pubKey, b64decode(sigB64), bytes
+        );
+    } catch { return false; }
+}
+
+// =========================================================================
+// ВКЛАДКА «ПРОФИЛЬ»
+// =========================================================================
+let currentIdentity = null;
+
+async function renderProfile() {
+    const none = document.getElementById('state-none');
+    const have = document.getElementById('state-have');
+    const badge = document.getElementById('badgeProfile');
+    const identity = await idbGet(IDB_KEY);
+
+    if (identity) {
+        currentIdentity = identity;
+        none.classList.add('hidden');
+        have.classList.remove('hidden');
+        document.getElementById('identityUid').innerText = identity.uid;
+        document.getElementById('identityName').innerText = identity.displayName || identity.uid;
+        badge.className = 'badge ok';
+        badge.innerText = '✓';
+    } else {
+        currentIdentity = null;
+        none.classList.remove('hidden');
+        have.classList.add('hidden');
+        badge.className = 'badge warn';
+        badge.innerText = '—';
+    }
+}
+
+async function createIdentityFlow() {
+    const btn = document.getElementById('createBtn');
+    const name = (document.getElementById('displayNameInput').value || '').trim();
+    btn.disabled = true;
+    btn.innerText = '⏳ Генерация ключа...';
+    try {
+        const identity = await createIdentity(name);
+        await renderProfile();
+        showStatus('profile', `Личность создана. ID: ${identity.uid}`, 'ok');
+    } catch (err) {
+        showStatus('profile', 'Ошибка создания: ' + err.message, 'err');
+    } finally {
+        btn.disabled = false;
+        btn.innerText = '✨ Создать новую личность';
+    }
+}
+
+async function importIdentityFlow() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+            const text = await file.text();
+            const obj = JSON.parse(text);
+            if (!obj.uid || !obj.pubB64 || !obj.privB64) {
+                throw new Error('Некорректный файл (нужны uid, pubB64, privB64)');
+            }
+            const expectedUid = await computeUid(obj.pubB64);
+            if (expectedUid !== obj.uid) {
+                throw new Error('uid не соответствует публичному ключу');
+            }
+            const { publicKey, privateKey } = await importKeyPair(obj);
+            const probeHash = await sha256Bytes('probe');
+            const sig = await signBytes(privateKey, probeHash);
+            const ok = await verifyBytes(publicKey, sig, probeHash);
+            if (!ok) throw new Error('ключ не прошёл самопроверку');
+
+            const identity = {
+                uid: obj.uid,
+                pubB64: obj.pubB64,
+                privB64: obj.privB64,
+                displayName: (obj.displayName || '').trim() || obj.uid,
+                createdAt: obj.createdAt || Date.now()
+            };
+            await idbPut(IDB_KEY, identity);
+            await renderProfile();
+            showStatus('profile', `Ключ импортирован. ID: ${identity.uid}`, 'ok');
+        } catch (err) {
+            showStatus('profile', 'Ошибка импорта: ' + err.message, 'err');
+        }
+    };
+    input.click();
+}
+
+async function exportIdentityFlow() {
+    const identity = currentIdentity || await idbGet(IDB_KEY);
+    if (!identity) return showStatus('profile', 'Сначала создайте личность.', 'err');
+    const data = JSON.stringify(identity, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `kalimba_identity_${identity.uid}.json`;
+    document.body.appendChild(link); link.click();
+    document.body.removeChild(link); URL.revokeObjectURL(link.href);
+    showStatus('profile', 'Файл содержит ПРИВАТНЫЙ КЛЮЧ. Храните его офлайн.', 'info');
+}
+
+async function resetIdentityFlow() {
+    if (!confirm('Удалить личность из этого браузера?\nБез экспорта ключа восстановить её невозможно!')) return;
+    await idbDelete(IDB_KEY);
+    await renderProfile();
+    showStatus('profile', 'Личность удалена.', 'info');
+}
+
+async function verifyIdentityFlow() {
+    const identity = currentIdentity || await idbGet(IDB_KEY);
+    if (!identity) return showStatus('profile', 'Личность не найдена.', 'err');
+    try {
+        const { publicKey, privateKey } = await importKeyPair(identity);
+        const probeHash = await sha256Bytes('probe-' + Date.now());
+        const sig = await signBytes(privateKey, probeHash);
+        const ok = await verifyBytes(publicKey, sig, probeHash);
+        showStatus('profile', ok ? '✅ Подпись действительна. Ключ работает.' : '❌ Подпись неверна.', ok ? 'ok' : 'err');
+    } catch (err) {
+        showStatus('profile', 'Ошибка проверки: ' + err.message, 'err');
+    }
+}
+
+async function copyOwnUid() {
+    const identity = currentIdentity || await idbGet(IDB_KEY);
+    if (!identity) return;
+    try { await navigator.clipboard.writeText(identity.uid); }
+    catch {
+        const t = document.createElement('textarea');
+        t.value = identity.uid; document.body.appendChild(t); t.select();
+        document.execCommand('copy'); document.body.removeChild(t);
+    }
+    const el = document.getElementById('identityUid');
+    const orig = el.innerText;
+    el.innerText = '✅ Скопирован';
+    setTimeout(() => { el.innerText = orig; }, 900);
+}
+
+// =========================================================================
+// ВКЛАДКА «КОНФИГ»
+// =========================================================================
+async function deriveAesKey(password, salt) {
+    const enc = new TextEncoder();
+    const baseKey = await crypto.subtle.importKey(
+        'raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']
+    );
+    return await crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+        baseKey,
+        { name: 'AES-CBC', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+    );
+}
+
+async function encryptConfig(gistId, token, password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(16));
+    const key = await deriveAesKey(password, salt);
+    const plain = new TextEncoder().encode(JSON.stringify({ gistId, token }));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, key, plain);
+    return {
+        v: 1,
+        enc: true,
+        salt: b64encode(salt),
+        iv: b64encode(iv),
+        ct: b64encode(ct)
+    };
+}
+
+async function decryptConfig(obj, password) {
+    if (!obj.salt || !obj.iv || !obj.ct) throw new Error('Повреждённый зашифрованный конфиг');
+    if (!password) throw new Error('Нужен пароль');
+    const salt = b64decode(obj.salt);
+    const iv = b64decode(obj.iv);
+    const ct = b64decode(obj.ct);
+    const key = await deriveAesKey(password, salt);
+    let plainBuf;
+    try {
+        plainBuf = await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, key, ct);
+    } catch {
+        throw new Error('Неверный пароль или повреждённый файл');
+    }
+    return JSON.parse(new TextDecoder().decode(plainBuf));
+}
+
+async function packConfig() {
+    const gistId = document.getElementById('gistId').value.trim();
+    const token = sanitizeToken(document.getElementById('token').value);
+    const password = document.getElementById('password').value;
+
+    if (!gistId) return showStatus('config', 'Введите Gist ID.', 'err');
+    if (!token) return showStatus('config', 'Введите токен.', 'err');
+
+    const btn = document.getElementById('packBtn');
+    btn.disabled = true;
+    btn.innerText = '⏳ Упаковка...';
+    try {
+        let result;
+        if (password) {
+            result = await encryptConfig(gistId, token, password);
+            showStatus('config', 'Конфиг зашифрован. Файл содержит только шифротекст.', 'ok');
+        } else {
+            result = { v: 1, gistId, token };
+            showStatus('config', 'Конфиг сохранён ОТКРЫТЫМ. Не передавайте файл по незащищённым каналам.', 'info');
+        }
+        const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = password
+            ? `cryptochat_config_enc_${new Date().toISOString().slice(0, 10)}.json`
+            : `cryptochat_config_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(link); link.click();
+        document.body.removeChild(link); URL.revokeObjectURL(link.href);
+    } catch (err) {
+        showStatus('config', 'Ошибка упаковки: ' + err.message, 'err');
+    } finally {
+        btn.disabled = false;
+        btn.innerText = '📦 Упаковать и скачать';
+    }
+}
+
+// ── Распаковка (логика сохранена, UI скрыт через #unpack-block.hidden) ──
+async function unpackConfig() {
+    const fileInput = document.getElementById('unpackFile');
+    const file = fileInput.files[0];
+    if (!file) return;
+    const out = document.getElementById('output');
+    out.value = '';
+    try {
+        const text = await file.text();
+        const obj = JSON.parse(text);
+        let result;
+        if (obj.enc) {
+            const password = document.getElementById('unpackPassword').value;
+            if (!password) throw new Error('Файл зашифрован — введите пароль');
+            result = await decryptConfig(obj, password);
+            showStatus('config', 'Конфиг расшифрован.', 'ok');
+        } else {
+            if (!obj.gistId || !obj.token) throw new Error('Нужны поля gistId и token');
+            result = { gistId: obj.gistId, token: obj.token };
+            showStatus('config', 'Конфиг был открытым.', 'info');
+        }
+        out.value = JSON.stringify({ v: 1, gistId: result.gistId, token: result.token }, null, 2);
+    } catch (err) {
+        showStatus('config', 'Ошибка распаковки: ' + err.message, 'err');
+    }
+}
+
+function downloadUnpacked() {
+    const out = document.getElementById('output');
+    if (!out.value.trim()) return showStatus('config', 'Сначала распакуйте файл.', 'err');
+    const blob = new Blob([out.value], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `cryptochat_config_unpacked_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link); link.click();
+    document.body.removeChild(link); URL.revokeObjectURL(link.href);
+}
+
+// =========================================================================
+// СТАРТ
+// =========================================================================
+renderProfile();
+</script>
+</body>
+</html>
