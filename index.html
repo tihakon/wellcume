@@ -3,23 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>githome v1f6h</title>
+    <title>githome v1f6k</title>
     <!--
-        githome v1f6h
+        githome v1f6k
         =============
-        Изменено:
-        - HOME → githome в title и в шапке.
-        - В title статус-кружок профиля: 🟢 валиден, 🔴 повреждён, без кружка — нет профиля.
-        - В модалке AUTH добавлен блок «GitHub-конфиг» (gistId + token): Импорт / Экспорт / Сбросить.
-        - Кнопки «Экспортировать» и «Выйти» перенесены внутрь карточки профиля.
-        - Шифрование конфига приведено к образцу setup.html:
-          * ключ = PBKDF2-SHA-256(password, salt, 100000) → AES-256-CBC (только пароль, без privB64);
-          * формат файла: { v:1, enc:true, salt, iv, ct } (как в setup.html / dsk-12.html);
-          * Base64 через b64encode/b64decode (Uint8Array + btoa/atob);
-          * импорт понимает и старый {version:2, encrypted, iv, salt} для обратной совместимости.
+        Профиль под паролем (единый формат privEnc, как в setup.html и dsk-12.html):
+        - В localStorage (home-profile) privB64 не хранится.
+          Вместо него — privEnc: { v:1, enc:true, salt, iv, ct } (PBKDF2-SHA-256 → AES-256-CBC).
+        - Пароль профиля спрашивается при импорте и при разблокировке в AUTH.
+        - privB64 живёт только в памяти сессии (currentPrivB64), обнуляется при выходе/закрытии AUTH.
+        - Импорт понимает и старый формат с privB64 — при сохранении он шифруется.
+        - Экспорт только зашифрованный (privEnc).
         Сохранено:
-        - Подписи профиля: uid = SHA-256(pubB64)[0..8], sig = ECDSA-SHA256(privKey, SHA-256(text)).
-        - verifyIdentity (uid ↔ pub + sign→verify probe), signDataWithProfile, verifyDataWithProfile.
+        - Шифрование конфига как в setup.html: { v:1, enc:true, salt, iv, ct }.
+        - В AUTH нет полей ручного ввода gistId/token — только индикатор и Экспорт/Импорт/Сбросить.
+        - Встроенный ввод пароля конфига в AUTH (#authConfigPasswordBlock).
+        - Публикация ссылок в комментариях к Gist.
+        - Версия: githome v1f6k.
     -->
     <meta name="description" content="Стартовая страница">
     <style>
@@ -211,7 +211,6 @@
         .profile-uid { font-size: 0.8rem; color: var(--text-secondary); font-family: 'SF Mono', Monaco, monospace; margin-bottom: 0.25rem; }
         .profile-date { font-size: 0.8rem; color: var(--text-secondary); }
 
-        /* Кнопки внутри карточки профиля */
         .profile-actions { display: flex; flex-direction: column; gap: 0.5rem; flex-shrink: 0; }
         .profile-actions .btn { padding: 0.5rem 0.75rem; font-size: 0.8rem; flex: none; min-width: 110px; }
 
@@ -235,7 +234,7 @@
         .btn-secondary { background: transparent; border: 1px solid var(--glass-border); color: var(--text-secondary); }
         .btn-secondary:hover:not(:disabled) { background: var(--glass-bg); color: var(--text-primary); }
 
-        .links-actions { display: flex; gap: 0.75rem; margin-top: 0.5rem; }
+        .links-actions { display: flex; gap: 0.75rem; margin-top: 0.5rem; flex-wrap: wrap; }
 
         .publish-section { border-top: 1px solid var(--glass-border); padding-top: 1.5rem; margin-top: 0; }
         .publish-status { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem; }
@@ -273,6 +272,7 @@
         .publish-message.success { background: rgba(46, 204, 113, 0.1); border: 1px solid var(--success); color: var(--success); }
         .publish-message.error { background: rgba(231, 76, 60, 0.1); border: 1px solid var(--danger); color: var(--danger); }
         .publish-message.loading { background: rgba(74, 158, 255, 0.1); border: 1px solid var(--accent); color: var(--accent); }
+        .publish-message.info { background: rgba(74, 158, 255, 0.08); border: 1px solid rgba(74, 158, 255, 0.35); color: var(--accent); }
         .spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
         @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -565,6 +565,9 @@
                 <button class="btn btn-primary" onclick="openLinkDropModal()">
                     <span>✏️</span> Запись
                 </button>
+                <button class="btn btn-secondary" id="btnPublishLinks" onclick="publishLinksToGistFromModal()">
+                    <span>📤</span> Опубликовать в Gist
+                </button>
             </div>
             <div class="publish-message" id="linksMessage" style="margin-top: 1rem;"></div>
         </div>
@@ -636,7 +639,7 @@
         </div>
     </div>
 
-    <!-- Модальное окно ввода пароля -->
+    <!-- Модальное окно ввода пароля (только для GitHub-модалки) -->
     <div class="modal-overlay" id="passwordModal" onclick="handlePasswordOverlayClick(event)">
         <div class="modal">
             <div class="modal-header">
@@ -705,25 +708,12 @@
                 </div>
             </div>
 
-            <!-- Блок GitHub-конфига (gistId + token) -->
+            <!-- Блок GitHub-конфига: индикатор + Экспорт/Импорт/Сбросить + встроенный пароль -->
             <div class="auth-config-block">
-                <div class="auth-config-title">GitHub-конфиг (gistId + token)</div>
+                <div class="auth-config-title">GitHub-конфиг</div>
                 <div id="authConfigStatus" class="publish-status">
                     <div class="publish-status-dot offline" id="authConfigDot"></div>
                     <div class="publish-status-text" id="authConfigStatusText"><strong>Не подключено</strong></div>
-                </div>
-                <div id="authConfigFields">
-                    <div class="form-group">
-                        <label class="form-label" for="authGistId">Gist ID</label>
-                        <input type="text" class="form-input" id="authGistId" placeholder="abcdef1234567890" oninput="onAuthConfigFieldChange()">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="authToken">GitHub Token</label>
-                        <div class="form-input-wrapper">
-                            <input type="password" class="form-input" id="authToken" placeholder="ghp_xxxxxxxxxxxx" oninput="onAuthConfigFieldChange()">
-                            <button class="toggle-visibility" onclick="toggleAuthTokenVisibility()" title="Показать/скрыть">👁</button>
-                        </div>
-                    </div>
                 </div>
                 <div class="auth-actions" style="margin-top: 0.5rem;">
                     <button class="btn btn-secondary" onclick="authExportConfig()"><span>🔐</span> Экспорт</button>
@@ -731,6 +721,27 @@
                     <button class="btn btn-danger" onclick="authResetConfig()"><span>🗑</span> Сбросить</button>
                 </div>
                 <input type="file" id="authConfigFileInput" accept=".json" style="display: none;" onchange="authImportConfig(event)">
+
+                <!-- Встроенный ввод пароля конфига -->
+                <div id="authConfigPasswordBlock" style="display: none; margin-top: 0.75rem;">
+                    <div class="form-group" style="margin-bottom: 0.5rem;">
+                        <label class="form-label" id="authConfigPasswordLabel">Пароль</label>
+                        <div class="form-input-wrapper">
+                            <input type="password" class="form-input" id="authConfigPassword" placeholder="Пароль">
+                            <button class="toggle-visibility" onclick="toggleAuthConfigPasswordVisibility()" title="Показать/скрыть">👁</button>
+                        </div>
+                    </div>
+                    <div class="form-group" id="authConfigPasswordConfirmGroup" style="display: none; margin-bottom: 0.5rem;">
+                        <div class="form-input-wrapper">
+                            <input type="password" class="form-input" id="authConfigPasswordConfirm" placeholder="Подтвердите пароль">
+                        </div>
+                    </div>
+                    <div class="auth-actions">
+                        <button class="btn btn-secondary" onclick="cancelAuthConfigPassword()">Отмена</button>
+                        <button class="btn btn-primary" id="authConfigPasswordBtn" onclick="confirmAuthConfigPassword()">Подтвердить</button>
+                    </div>
+                </div>
+
                 <div class="publish-message" id="authConfigMessage"></div>
             </div>
         </div>
@@ -744,10 +755,11 @@
         const PROFILE_VALID_KEY = 'home-profile-valid';
         const LINKS_STORAGE_KEY = 'home-links';
         const API_COUNTER_KEY = 'home-github-api-counter';
-        const BASE_TITLE = 'githome v1f6h';
+        const BASE_TITLE = 'githome v1f6k';
 
         const collapsedGroups = new Set();
         let isLinksEditMode = false;
+        let currentPrivB64 = null; // приватный ключ профиля — только в памяти сессии
 
         // --- GitHub API Counter ---
         function getApiCounter() { return parseInt(localStorage.getItem(API_COUNTER_KEY) || '0'); }
@@ -761,7 +773,7 @@
         function closeModal(id) { document.getElementById(id).classList.remove('active'); if (!document.querySelector('.modal-overlay.active')) document.body.classList.remove('modal-open'); }
 
         // ═══════════════════════════════════════════════════════════════
-        // Base64 — как в setup.html (Uint8Array + btoa/atob)
+        // Base64 — как в setup.html
         // ═══════════════════════════════════════════════════════════════
         function b64encode(bytes) {
             let s = '';
@@ -774,10 +786,7 @@
         }
 
         // ═══════════════════════════════════════════════════════════════
-        // Шифрование конфига — как в setup.html:
-        // ключ = PBKDF2-SHA-256(password, salt, 100000) → AES-256-CBC
-        // IV 16 байт, соль 16 байт
-        // Формат файла: { v:1, enc:true, salt, iv, ct }
+        // AES-CBC (PBKDF2-SHA-256, 100000) — общий для профиля и конфига
         // ═══════════════════════════════════════════════════════════════
         async function deriveAesKey(password, salt) {
             const enc = new TextEncoder();
@@ -793,21 +802,44 @@
             );
         }
 
+        // ── Профиль: шифрование приватного ключа ───────────────────
+        async function encryptPrivB64(privB64, password) {
+            const salt = crypto.getRandomValues(new Uint8Array(16));
+            const iv = crypto.getRandomValues(new Uint8Array(16));
+            const key = await deriveAesKey(password, salt);
+            const plain = new TextEncoder().encode(JSON.stringify({ privB64 }));
+            const ct = await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, key, plain);
+            return { v: 1, enc: true, salt: b64encode(salt), iv: b64encode(iv), ct: b64encode(ct) };
+        }
+        async function decryptPrivB64(privEnc, password) {
+            if (!privEnc || !privEnc.salt || !privEnc.iv || !privEnc.ct) {
+                throw new Error('Повреждённый профиль (нет salt/iv/ct)');
+            }
+            if (!password) throw new Error('Нужен пароль профиля');
+            const salt = b64decode(privEnc.salt);
+            const iv = b64decode(privEnc.iv);
+            const ct = b64decode(privEnc.ct);
+            const key = await deriveAesKey(password, salt);
+            let plainBuf;
+            try {
+                plainBuf = await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, key, ct);
+            } catch {
+                throw new Error('Неверный пароль профиля');
+            }
+            const obj = JSON.parse(new TextDecoder().decode(plainBuf));
+            if (!obj.privB64) throw new Error('Внутри профиля нет privB64');
+            return obj.privB64;
+        }
+
+        // ── Конфиг: шифрование gistId + token ───────────────────────
         async function encryptConfig(gistId, token, password) {
             const salt = crypto.getRandomValues(new Uint8Array(16));
             const iv = crypto.getRandomValues(new Uint8Array(16));
             const key = await deriveAesKey(password, salt);
             const plain = new TextEncoder().encode(JSON.stringify({ gistId, token }));
             const ct = await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, key, plain);
-            return {
-                v: 1,
-                enc: true,
-                salt: b64encode(salt),
-                iv: b64encode(iv),
-                ct: b64encode(ct)
-            };
+            return { v: 1, enc: true, salt: b64encode(salt), iv: b64encode(iv), ct: b64encode(ct) };
         }
-
         async function decryptConfig(obj, password) {
             if (!obj.salt || !obj.iv || !obj.ct) throw new Error('Повреждённый зашифрованный конфиг');
             if (!password) throw new Error('Нужен пароль');
@@ -823,17 +855,12 @@
             }
             return JSON.parse(new TextDecoder().decode(plainBuf));
         }
-
-        // Универсальный импорт: понимает новый формат {v:1, enc:true, salt, iv, ct}
-        // и старый {version:2, encrypted, iv, salt} (GCM, ключ с privB64) — только для
-        // обратной совместимости, новый экспорт его не создаёт.
         async function decryptAnyConfig(payload, password) {
-            // Новый формат (как setup.html)
             if (payload.enc === true && payload.ct && payload.salt && payload.iv) {
                 return await decryptConfig(payload, password);
             }
-            // Старый формат githome (GCM + ключ с privB64) — best-effort
             if (payload.encrypted && payload.iv && payload.salt) {
+                // старый формат githome (GCM + ключ с privB64) — best-effort
                 const profile = getProfile();
                 if (!profile || !profile.privB64) {
                     throw new Error('Старый формат: нужен профиль для расшифровки');
@@ -901,7 +928,6 @@
             );
             return b64encode(sigRaw);
         }
-
         async function verifyBytes(pubKey, sigB64, bytes) {
             try {
                 return await crypto.subtle.verify(
@@ -910,50 +936,37 @@
             } catch { return false; }
         }
 
-        // Проверка личности: uid ↔ pubB64 + самопроверка подписи.
-        async function verifyIdentity(identity) {
+        async function verifyUidOnly(identity) {
             try {
-                if (!identity || !identity.uid || !identity.pubB64 || !identity.privB64) return false;
-                const expectedUid = await computeUid(identity.pubB64);
-                if (expectedUid !== identity.uid) return false;
-                const { publicKey, privateKey } = await importKeyPair(identity);
+                if (!identity || !identity.uid || !identity.pubB64) return false;
+                const expected = await computeUid(identity.pubB64);
+                return expected === identity.uid;
+            } catch { return false; }
+        }
+
+        async function verifyIdentityWithPassword(identity, password) {
+            try {
+                if (!identity || !identity.uid || !identity.pubB64) return { ok: false };
+                const expected = await computeUid(identity.pubB64);
+                if (expected !== identity.uid) return { ok: false };
+
+                let privB64;
+                if (identity.privEnc) {
+                    privB64 = await decryptPrivB64(identity.privEnc, password);
+                } else if (identity.privB64) {
+                    privB64 = identity.privB64;
+                } else {
+                    return { ok: false };
+                }
+
+                const { publicKey, privateKey } = await importKeyPair({ pubB64: identity.pubB64, privB64 });
                 const probeHash = await sha256Bytes('probe');
                 const sig = await signBytes(privateKey, probeHash);
-                return await verifyBytes(publicKey, sig, probeHash);
+                const ok = await verifyBytes(publicKey, sig, probeHash);
+                return { ok, privB64: ok ? privB64 : undefined };
             } catch (e) {
-                console.error('verifyIdentity failed:', e);
-                return false;
-            }
-        }
-
-        // Подпись строки: sig = ECDSA-SHA256(privKey, SHA-256(text))
-        async function signDataWithProfile(text) {
-            const profile = getProfile();
-            if (!profile || !profile.privB64 || !isProfileValid()) return null;
-            try {
-                const { privateKey } = await importKeyPair(profile);
-                const hash = await sha256Bytes(text);
-                return await signBytes(privateKey, hash);
-            } catch (e) {
-                console.error('Crypto signing failed:', e);
-                return null;
-            }
-        }
-
-        // Верификация подписи строки по профилю (или по переданному pubB64)
-        async function verifyDataWithProfile(text, sigB64, pubB64) {
-            const profile = getProfile();
-            const pub = pubB64 || (profile && profile.pubB64);
-            if (!pub || !sigB64) return false;
-            try {
-                const publicKey = await crypto.subtle.importKey(
-                    'spki', b64decode(pub), ECDSA_PARAMS, false, ['verify']
-                );
-                const hash = await sha256Bytes(text);
-                return await verifyBytes(publicKey, sigB64, hash);
-            } catch (e) {
-                console.error('Crypto verify failed:', e);
-                return false;
+                console.error('verifyIdentityWithPassword failed:', e);
+                return { ok: false };
             }
         }
 
@@ -984,7 +997,6 @@
         function isProfileValid() { return localStorage.getItem(PROFILE_VALID_KEY) === 'true'; }
         function showImportNotification(type, text) { const el = document.getElementById('importNotification'); el.className = `import-notification ${type}`; el.textContent = text; el.style.display = 'block'; setTimeout(() => { el.style.display = 'none'; }, 4000); }
 
-        // Title: githome v1f6h + цветной кружок статуса профиля
         function updateTitle() {
             const profile = getProfile();
             let suffix = '';
@@ -999,16 +1011,33 @@
             const loggedOutView = document.getElementById('authLoggedOutView'); const loggedInView = document.getElementById('authLoggedInView');
             const warningBlock = document.getElementById('profileWarningBlock'); const avatar = document.getElementById('profileAvatar');
             btn.classList.remove('logged-in', 'invalid');
-            if (!profile || !profile.displayName || !profile.uid || !profile.pubB64 || !profile.privB64) { loggedOutView.style.display = 'block'; loggedInView.style.display = 'none'; updateTitle(); return; }
-            const valid = await verifyIdentity(profile);
+            if (!profile || !profile.displayName || !profile.uid || !profile.pubB64 || (!profile.privEnc && !profile.privB64)) {
+                loggedOutView.style.display = 'block'; loggedInView.style.display = 'none'; updateTitle(); return;
+            }
+
+            // Проверка uid ↔ pubB64 без пароля
+            const uidOk = await verifyUidOnly(profile);
+            let valid = uidOk;
+            // Если privB64 уже в памяти — можем проверить полную подпись
+            if (uidOk && currentPrivB64) {
+                const res = await verifyIdentityWithPassword(profile, null); // privEnc не нужен, если есть privB64 в памяти — см. ниже
+                // verifyIdentityWithPassword с null не расшифрует privEnc; делаем вручную
+                try {
+                    const { publicKey, privateKey } = await importKeyPair({ pubB64: profile.pubB64, privB64: currentPrivB64 });
+                    const probeHash = await sha256Bytes('probe');
+                    const sig = await signBytes(privateKey, probeHash);
+                    valid = uidOk && await verifyBytes(publicKey, sig, probeHash);
+                } catch { valid = false; }
+            }
             localStorage.setItem(PROFILE_VALID_KEY, valid ? 'true' : 'false');
+
             loggedOutView.style.display = 'none'; loggedInView.style.display = 'block';
             if (valid) btn.classList.add('logged-in'); else btn.classList.add('invalid');
             warningBlock.style.display = valid ? 'none' : 'flex'; avatar.classList.toggle('invalid', !valid);
             avatar.textContent = profile.displayName.charAt(0).toUpperCase();
             document.getElementById('profileName').textContent = profile.displayName;
             document.getElementById('profileUid').textContent =
-                `UID: ${profile.uid}${valid ? ' · ✅ подпись ок' : ' · ⚠️ подпись неверна'}`;
+                `UID: ${profile.uid}${valid ? ' · ✅ подпись ок' : (currentPrivB64 ? ' · ⚠️ подпись неверна' : ' · 🔒 введите пароль')}`;
             let dateStr = '—';
             if (profile.createdAt) { try { const d = new Date(profile.createdAt); if (!isNaN(d.getTime())) dateStr = d.toLocaleDateString('ru-RU', { year: 'numeric', month: 'long', day: 'numeric' }); else dateStr = `некорректный timestamp (${profile.createdAt})`; } catch { dateStr = '—'; } }
             document.getElementById('profileDate').textContent = `Создан: ${dateStr}`;
@@ -1017,11 +1046,20 @@
 
         function openAuthModal() {
             document.getElementById('importNotification').style.display = 'none';
+            hideAuthConfigPassword();
+            hideAuthConfigMessage();
             updateAuthUI();
             updateAuthConfigUI();
             openModal('authModal');
         }
-        function closeAuthModal() { closeModal('authModal'); }
+        function closeAuthModal() {
+            hideAuthConfigPassword();
+            hideAuthConfigMessage();
+            closeModal('authModal');
+            // При закрытии AUTH можно оставить currentPrivB64 в памяти до выхода/перезагрузки,
+            // но для безопасности обнуляем — при следующем открытии спросим пароль снова.
+            currentPrivB64 = null;
+        }
         function handleAuthOverlayClick(event) { if (event.target.id === 'authModal') closeAuthModal(); }
 
         async function handleProfileImport(event) {
@@ -1030,66 +1068,119 @@
             reader.onload = async (e) => {
                 try {
                     const profile = JSON.parse(e.target.result);
-                    const required = ['uid', 'pubB64', 'privB64', 'displayName'];
-                    const missing = required.filter(k => !profile[k]);
-                    if (missing.length > 0) { showImportNotification('error', `Неверный формат: отсутствуют ${missing.join(', ')}`); return; }
-                    const valid = await verifyIdentity(profile);
-                    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
-                    localStorage.setItem(PROFILE_VALID_KEY, valid ? 'true' : 'false');
+                    if (!profile.uid || !profile.pubB64 || (!profile.privEnc && !profile.privB64) || !profile.displayName) {
+                        showImportNotification('error', 'Неверный формат профиля');
+                        return;
+                    }
+                    const expectedUid = await computeUid(profile.pubB64);
+                    if (expectedUid !== profile.uid) {
+                        showImportNotification('error', 'uid не соответствует публичному ключу');
+                        return;
+                    }
+
+                    let privEnc = profile.privEnc || null;
+                    let privB64 = profile.privB64 || null;
+
+                    if (privEnc) {
+                        const pwd = prompt('Пароль профиля (для расшифровки файла):');
+                        if (pwd === null) return;
+                        privB64 = await decryptPrivB64(privEnc, pwd);
+                    }
+
+                    // Самопроверка
+                    const { publicKey, privateKey } = await importKeyPair({ pubB64: profile.pubB64, privB64 });
+                    const probeHash = await sha256Bytes('probe');
+                    const sig = await signBytes(privateKey, probeHash);
+                    const ok = await verifyBytes(publicKey, sig, probeHash);
+                    if (!ok) throw new Error('ключ не прошёл самопроверку');
+
+                    // Старый открытый privB64 — шифруем при сохранении
+                    if (!privEnc) {
+                        const pwd1 = prompt('Файл содержит открытый приватный ключ.\nПридумайте пароль профиля для его шифрования:');
+                        if (pwd1 === null) return;
+                        if (!pwd1.trim()) throw new Error('Пароль не может быть пустым');
+                        const pwd2 = prompt('Повторите пароль профиля:');
+                        if (pwd2 === null) return;
+                        if (pwd1 !== pwd2) throw new Error('Пароли не совпадают');
+                        privEnc = await encryptPrivB64(privB64, pwd1);
+                    }
+
+                    const stored = {
+                        uid: profile.uid,
+                        pubB64: profile.pubB64,
+                        privEnc,
+                        displayName: (profile.displayName || '').trim() || profile.uid,
+                        createdAt: profile.createdAt || Date.now()
+                    };
+                    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(stored));
+                    localStorage.setItem(PROFILE_VALID_KEY, 'true');
+                    currentPrivB64 = privB64; // разблокирован на время сессии
                     await updateAuthUI();
-                    if (valid) showImportNotification('success', 'Профиль импортирован');
-                    else showImportNotification('error', 'Профиль импортирован, но подпись/uid не сходятся');
-                } catch (err) { showImportNotification('error', 'Ошибка чтения JSON: ' + err.message); }
+                    showImportNotification('success', 'Профиль импортирован и разблокирован');
+                } catch (err) { showImportNotification('error', 'Ошибка импорта: ' + err.message); }
             };
             reader.readAsText(file); event.target.value = '';
         }
 
-        function exportProfile() { const profile = getProfile(); if (!profile) return; const blob = new Blob([JSON.stringify(profile, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `kalimba_identity_${profile.uid}.json`; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url); }
-        function logoutProfile() { localStorage.removeItem(PROFILE_STORAGE_KEY); localStorage.removeItem(PROFILE_VALID_KEY); updateAuthUI(); closeAuthModal(); }
+        function exportProfile() {
+            const profile = getProfile();
+            if (!profile) return;
+            if (!profile.privEnc) {
+                showImportNotification('error', 'В профиле нет privEnc (старый формат). Переимпортируйте профиль, чтобы зашифровать.');
+                return;
+            }
+            const out = {
+                uid: profile.uid,
+                pubB64: profile.pubB64,
+                privEnc: profile.privEnc,
+                displayName: profile.displayName || profile.uid,
+                createdAt: profile.createdAt || Date.now()
+            };
+            const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = `kalimba_identity_${profile.uid}.json`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function logoutProfile() {
+            localStorage.removeItem(PROFILE_STORAGE_KEY);
+            localStorage.removeItem(PROFILE_VALID_KEY);
+            currentPrivB64 = null;
+            updateAuthUI();
+            closeAuthModal();
+        }
 
         // ═══════════════════════════════════════════════════════════════
-        // GitHub-конфиг в AUTH: gistId + token, импорт / экспорт / сброс
-        // Формат и шифрование — как в setup.html:
-        // { v:1, enc:true, salt, iv, ct }, PBKDF2-SHA-256 → AES-256-CBC.
+        // GitHub-конфиг в AUTH
         // ═══════════════════════════════════════════════════════════════
+        let authConfigPending = null;
+        let authConfigBusy = false;
+
         function getAuthConfig() {
             return {
                 token: localStorage.getItem(PUBLISH_TOKEN_KEY) || '',
                 gistId: localStorage.getItem(PUBLISH_GIST_KEY) || ''
             };
         }
+
         function updateAuthConfigUI() {
             const cfg = getAuthConfig();
             const dot = document.getElementById('authConfigDot');
             const text = document.getElementById('authConfigStatusText');
-            const gistInput = document.getElementById('authGistId');
-            const tokenInput = document.getElementById('authToken');
             if (cfg.token && cfg.gistId) {
                 dot.className = 'publish-status-dot online';
                 text.innerHTML = `<strong>Подключено</strong> — Gist: ${cfg.gistId.slice(0, 8)}...`;
             } else if (cfg.token || cfg.gistId) {
                 dot.className = 'publish-status-dot offline';
-                text.innerHTML = `<strong>Частично</strong> — заполните оба поля`;
+                text.innerHTML = `<strong>Частично</strong> — заполните оба поля (в модалке GitHub)`;
             } else {
                 dot.className = 'publish-status-dot offline';
                 text.innerHTML = `<strong>Не подключено</strong>`;
             }
-            if (gistInput && gistInput.value !== cfg.gistId) gistInput.value = cfg.gistId;
-            if (tokenInput && tokenInput.value !== cfg.token) tokenInput.value = cfg.token;
         }
-        function onAuthConfigFieldChange() {
-            const gistId = document.getElementById('authGistId').value.trim();
-            const token = document.getElementById('authToken').value.trim();
-            if (gistId) localStorage.setItem(PUBLISH_GIST_KEY, gistId); else localStorage.removeItem(PUBLISH_GIST_KEY);
-            if (token) localStorage.setItem(PUBLISH_TOKEN_KEY, token); else localStorage.removeItem(PUBLISH_TOKEN_KEY);
-            updateAuthConfigUI();
-            hideAuthConfigMessage();
-            updatePublishUI();
-        }
-        function toggleAuthTokenVisibility() {
-            const input = document.getElementById('authToken');
-            input.type = input.type === 'password' ? 'text' : 'password';
-        }
+
         function showAuthConfigMessage(type, text) {
             const msg = document.getElementById('authConfigMessage');
             msg.className = `publish-message visible ${type}`;
@@ -1102,25 +1193,82 @@
             msg.className = 'publish-message'; msg.innerHTML = '';
         }
 
+        function showAuthConfigPassword(label, withConfirm) {
+            document.getElementById('authConfigPasswordLabel').textContent = label;
+            document.getElementById('authConfigPasswordConfirmGroup').style.display = withConfirm ? 'block' : 'none';
+            document.getElementById('authConfigPassword').value = '';
+            document.getElementById('authConfigPasswordConfirm').value = '';
+            document.getElementById('authConfigPassword').type = 'password';
+            document.getElementById('authConfigPasswordBlock').style.display = 'block';
+            setTimeout(() => document.getElementById('authConfigPassword').focus(), 50);
+        }
+        function hideAuthConfigPassword() {
+            document.getElementById('authConfigPasswordBlock').style.display = 'none';
+            document.getElementById('authConfigPassword').value = '';
+            document.getElementById('authConfigPasswordConfirm').value = '';
+            authConfigPending = null;
+        }
+        function cancelAuthConfigPassword() {
+            hideAuthConfigPassword();
+            hideAuthConfigMessage();
+        }
+        function toggleAuthConfigPasswordVisibility() {
+            const input = document.getElementById('authConfigPassword');
+            input.type = input.type === 'password' ? 'text' : 'password';
+        }
+
+        async function confirmAuthConfigPassword() {
+            if (!authConfigPending || authConfigBusy) return;
+            const password = document.getElementById('authConfigPassword').value;
+            if (!password) { showAuthConfigMessage('error', 'Введите пароль'); return; }
+            if (authConfigPending.mode === 'export') {
+                const confirm = document.getElementById('authConfigPasswordConfirm').value;
+                if (password !== confirm) { showAuthConfigMessage('error', 'Пароли не совпадают'); return; }
+                await runAuthExport(authConfigPending.payload, password);
+            } else {
+                await runAuthImport(authConfigPending.payload, password);
+            }
+        }
+
+        async function verifyConfigOnGithub(cfg) {
+            try {
+                const res = await githubFetch(`https://api.github.com/gists/${cfg.gistId}`, {
+                    headers: { 'Authorization': `token ${cfg.token}`, 'Accept': 'application/vnd.github+json' }
+                });
+                return res.ok;
+            } catch { return false; }
+        }
+
         async function authExportConfig() {
             const cfg = getAuthConfig();
-            if (!cfg.token || !cfg.gistId) { showAuthConfigMessage('error', '❌ Заполните gistId и token'); return; }
-            openPasswordModal('confirm', 'Пароль для экспорта', 'Придумайте пароль для защиты файла.', async (password) => {
-                showAuthConfigMessage('loading', 'Шифрование...');
-                try {
-                    const result = await encryptConfig(cfg.gistId, cfg.token, password);
-                    const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `cryptochat_config_enc_${new Date().toISOString().slice(0, 10)}.json`;
-                    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-                    URL.revokeObjectURL(url);
-                    showAuthConfigMessage('success', '🔐 Конфигурация экспортирована');
-                } catch (err) {
-                    showAuthConfigMessage('error', '❌ Ошибка шифрования: ' + err.message);
-                }
-            });
+            if (!cfg.token || !cfg.gistId) {
+                showAuthConfigMessage('error', '❌ Конфиг не задан (импортируйте файл или введите в модалке GitHub)');
+                return;
+            }
+            authConfigPending = { mode: 'export', payload: cfg };
+            showAuthConfigMessage('info', 'Введите пароль для экспорта');
+            showAuthConfigPassword('Пароль для экспорта', true);
+        }
+
+        async function runAuthExport(cfg, password) {
+            authConfigBusy = true;
+            showAuthConfigMessage('loading', 'Шифрование...');
+            try {
+                const result = await encryptConfig(cfg.gistId, cfg.token, password);
+                const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `cryptochat_config_enc_${new Date().toISOString().slice(0, 10)}.json`;
+                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                hideAuthConfigPassword();
+                showAuthConfigMessage('success', '🔐 Конфигурация экспортирована');
+            } catch (err) {
+                showAuthConfigMessage('error', '❌ Ошибка шифрования: ' + err.message);
+            } finally {
+                authConfigBusy = false;
+            }
         }
 
         async function authImportConfig(event) {
@@ -1135,37 +1283,57 @@
                         showAuthConfigMessage('error', '❌ Неверный формат файла');
                         return;
                     }
-                    openPasswordModal('single', 'Пароль для расшифровки', 'Введите пароль, указанный при экспорте.', async (password) => {
-                        showAuthConfigMessage('loading', 'Расшифровка...');
-                        try {
-                            const data = await decryptAnyConfig(payload, password);
-                            if (!data || !data.token || !data.gistId) {
-                                showAuthConfigMessage('error', '❌ Внутри нет gistId/token');
-                                return;
-                            }
-                            localStorage.setItem(PUBLISH_TOKEN_KEY, data.token);
-                            localStorage.setItem(PUBLISH_GIST_KEY, data.gistId);
-                            updateAuthConfigUI();
-                            updatePublishUI();
-                            showAuthConfigMessage('success', '✅ Конфигурация импортирована');
-                        } catch (err) {
-                            showAuthConfigMessage('error', '❌ ' + err.message);
-                        }
-                    });
+                    if (isNew) {
+                        authConfigPending = { mode: 'import', payload };
+                        showAuthConfigMessage('info', 'Введите пароль для расшифровки');
+                        showAuthConfigPassword('Пароль для расшифровки', false);
+                        return;
+                    }
+                    if (!getProfile()) {
+                        showAuthConfigMessage('error', '❌ Старый формат: сначала импортируйте профиль');
+                        return;
+                    }
+                    authConfigPending = { mode: 'import', payload };
+                    showAuthConfigMessage('info', 'Введите пароль для расшифровки');
+                    showAuthConfigPassword('Пароль для расшифровки', false);
                 } catch (err) { showAuthConfigMessage('error', '❌ Ошибка чтения: ' + err.message); }
             };
             reader.readAsText(file); event.target.value = '';
+        }
+
+        async function runAuthImport(payload, password) {
+            authConfigBusy = true;
+            showAuthConfigMessage('loading', 'Расшифровка...');
+            try {
+                const data = await decryptAnyConfig(payload, password);
+                if (!data || !data.token || !data.gistId) {
+                    showAuthConfigMessage('error', '❌ Внутри нет gistId/token');
+                    return;
+                }
+                showAuthConfigMessage('loading', 'Проверка доступа к Gist...');
+                const ok = await verifyConfigOnGithub({ token: data.token, gistId: data.gistId });
+                localStorage.setItem(PUBLISH_TOKEN_KEY, data.token);
+                localStorage.setItem(PUBLISH_GIST_KEY, data.gistId);
+                updateAuthConfigUI();
+                updatePublishUI();
+                hideAuthConfigPassword();
+                if (ok) showAuthConfigMessage('success', '✅ Конфигурация импортирована и проверена');
+                else showAuthConfigMessage('error', '⚠️ Конфигурация импортирована, но Gist недоступен (проверьте токен/ID)');
+            } catch (err) {
+                showAuthConfigMessage('error', '❌ ' + err.message);
+            } finally {
+                authConfigBusy = false;
+            }
         }
 
         function authResetConfig() {
             if (!confirm('Сбросить GitHub Token и Gist ID?\nНастройки будут удалены из localStorage.')) return;
             localStorage.removeItem(PUBLISH_TOKEN_KEY);
             localStorage.removeItem(PUBLISH_GIST_KEY);
-            document.getElementById('authGistId').value = '';
-            document.getElementById('authToken').value = '';
             updateAuthConfigUI();
             updatePublishUI();
             hideAuthConfigMessage();
+            hideAuthConfigPassword();
             showAuthConfigMessage('success', '🗑 Конфигурация сброшена');
         }
 
@@ -1249,7 +1417,7 @@
             reader.readAsText(file); event.target.value = '';
         }
 
-        // --- Password Modal ---
+        // --- Password Modal (только для GitHub-модалки) ---
         let passwordCallback = null; let passwordMode = 'single';
         function openPasswordModal(mode, title, hint, callback) { passwordMode = mode; passwordCallback = callback; document.getElementById('passwordModalTitle').textContent = title; document.getElementById('passwordHint').textContent = hint; document.getElementById('passwordConfirmGroup').style.display = mode === 'confirm' ? 'block' : 'none'; document.getElementById('passwordInput').value = ''; document.getElementById('passwordConfirmInput').value = ''; hidePasswordMessage(); openModal('passwordModal'); setTimeout(() => document.getElementById('passwordInput').focus(), 100); }
         function closePasswordModal() { closeModal('passwordModal'); passwordCallback = null; }
@@ -1316,6 +1484,45 @@
 
         function showLinksMessage(type, text) { const msg = document.getElementById('linksMessage'); msg.className = `publish-message visible ${type}`; msg.innerHTML = type === 'loading' ? `<div class="spinner"></div><span>${text}</span>` : `<span>${text}</span>`; }
         function hideLinksMessage() { const msg = document.getElementById('linksMessage'); msg.className = 'publish-message'; msg.innerHTML = ''; }
+
+        // ═══════════════════════════════════════════════════════════════
+        // Публикация ссылок в комментариях к Gist
+        // ═══════════════════════════════════════════════════════════════
+        async function publishLinksToGist(silent = false) {
+            const cfg = getAuthConfig();
+            if (!cfg.token || !cfg.gistId) {
+                if (!silent) showLinksMessage('error', '❌ Конфиг не подключён (импортируйте конфиг в AUTH)');
+                return false;
+            }
+            const links = getLinks();
+            if (links.length === 0) {
+                if (!silent) showLinksMessage('error', '❌ Нет ссылок для публикации');
+                return false;
+            }
+            showLinksMessage('loading', 'Публикация в Gist...');
+            try {
+                const payload = { links, publishedAt: Date.now() };
+                const res = await githubFetch(`https://api.github.com/gists/${cfg.gistId}/comments`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `token ${cfg.token}`,
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/vnd.github+json'
+                    },
+                    body: JSON.stringify({ body: JSON.stringify(payload) })
+                });
+                if (!res.ok) throw new Error(`GitHub ${res.status}`);
+                showLinksMessage('success', `📤 Опубликовано в Gist (${links.length} ссылок)`);
+                return true;
+            } catch (err) {
+                showLinksMessage('error', '❌ Ошибка публикации: ' + err.message);
+                return false;
+            }
+        }
+
+        async function publishLinksToGistFromModal() {
+            await publishLinksToGist(false);
+        }
 
         function escapeHtml(str) { if (!str) return ''; return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;'); }
         function formatDate(ts) { try { return new Date(ts).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' }); } catch { return '—'; } }
@@ -1771,6 +1978,13 @@
             if (savedCount === 0) { showLinkDropMessage('error', '⚠️ Все ссылки уже есть в хранилище'); return; }
 
             showLinkDropMessage('success', `✅ Сохранено: ${savedCount}${dupCount > 0 ? ` · пропущено дубликатов: ${dupCount}` : ''}`);
+
+            const cfg = getAuthConfig();
+            if (cfg.token && cfg.gistId) {
+                const ok = await publishLinksToGist(true);
+                if (ok) showLinkDropMessage('success', `✅ Сохранено: ${savedCount} · 📤 опубликовано в Gist`);
+                else showLinkDropMessage('error', `⚠️ Сохранено локально (${savedCount}), но публикация в Gist не удалась`);
+            }
 
             setTimeout(() => { closeLinkDropModal(); renderLinksList(); updateLinksBadge(); }, 1500);
         }
