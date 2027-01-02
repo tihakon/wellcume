@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ConVersion v3f2</title>
+<script src="a-lib/zip-full.min.js"></script>
+<script src="b-lib/gifuct-js.js"></script>
+<style>
+:root {
+    --bg-primary: #1a1b1e;
+    --bg-secondary: #25262b;
+    --bg-tertiary: #2c2e33;
+    --bg-hover: #373a40;
+    --text-primary: #e4e5e7;
+    --text-secondary: #909296;
+    --text-muted: #5c5f66;
+    --accent: #7c5cff;
+    --accent-hover: #9d84ff;
+    --accent-glow: rgba(124, 92, 255, 0.3);
+    --success: #51cf66;
+    --warning: #ffd43b;
+    --error: #ff6b6b;
+    --border: #373a40;
+    --shadow: rgba(0, 0, 0, 0.5);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    font-family: 'Segoe UI', -apple-system, sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+}
+.container {
+    background: var(--bg-secondary);
+    border-radius: 16px;
+    padding: 32px;
+    max-width: 900px;
+    width: 100%;
+    box-shadow: 0 20px 60px var(--shadow);
+    border: 1px solid var(--border);
+}
+.header-row {
+    display: flex; align-items: center; justify-content: center;
+    gap: 15px; margin-bottom: 8px; flex-wrap: wrap;
+}
+.logo {
+    font-size: 24px; font-weight: 800; letter-spacing: 1px;
+    background: linear-gradient(135deg, var(--accent) 0%, #a78bfa 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text; cursor: pointer; padding: 8px 16px;
+    border-radius: 8px; border: 2px solid transparent;
+    transition: all 0.3s ease; user-select: none;
+    position: relative; flex-shrink: 0;
+}
+.logo:hover {
+    border-color: var(--accent); transform: scale(1.05);
+    box-shadow: 0 0 20px var(--accent-glow);
+}
+.logo:active { transform: scale(0.98); }
+.logo::after {
+    content: 'ⓘ'; position: absolute; top: -4px; right: -4px;
+    font-size: 10px; background: var(--accent); color: white;
+    width: 16px; height: 16px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: bold; -webkit-text-fill-color: white;
+}
+h1 { color: var(--text-primary); font-size: 26px; font-weight: 600; }
+.subtitle {
+    text-align: center; color: var(--text-secondary);
+    margin-bottom: 24px; font-size: 13px;
+}
+.lib-status {
+    padding: 14px 18px; border-radius: 10px; margin-bottom: 20px;
+    display: none; align-items: flex-start; gap: 12px; font-size: 13px;
+    max-height: 0; overflow: hidden; opacity: 0;
+    transition: all 0.4s ease;
+}
+.lib-status.visible {
+    display: flex; flex-direction: column;
+    max-height: 500px; padding: 14px 18px; opacity: 1;
+}
+.lib-status.ok {
+    background: rgba(81, 207, 102, 0.1); color: var(--success);
+    border: 1px solid rgba(81, 207, 102, 0.3);
+}
+.lib-status.error {
+    background: rgba(255, 212, 59, 0.1); color: var(--warning);
+    border: 1px solid rgba(255, 212, 59, 0.3);
+}
+.lib-status .status-icon { font-size: 20px; flex-shrink: 0; }
+.lib-status .status-text { flex: 1; }
+.lib-status .status-text strong { display: block; margin-bottom: 4px; }
+.lib-status .lib-list {
+    margin-top: 8px; font-size: 12px; color: var(--text-secondary);
+    background: rgba(0, 0, 0, 0.2); padding: 8px 12px;
+    border-radius: 6px; width: 100%;
+}
+.lib-list-item { display: flex; justify-content: space-between; padding: 2px 0; }
+.lib-list-item .ok-mark { color: var(--success); font-weight: bold; }
+.lib-list-item .err-mark { color: var(--error); font-weight: bold; }
+.lib-list-item .builtin-mark { color: var(--accent); font-weight: bold; font-style: italic; }
+.lib-status .status-actions {
+    display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; width: 100%;
+}
+.btn-lib {
+    padding: 7px 14px; border: none; border-radius: 6px;
+    font-size: 12px; font-weight: 600; cursor: pointer;
+    text-decoration: none; transition: all 0.2s;
+    display: inline-flex; align-items: center; gap: 6px;
+}
+.btn-lib.primary { background: var(--accent); color: white; }
+.btn-lib.primary:hover { background: var(--accent-hover); }
+.btn-lib.secondary {
+    background: var(--bg-tertiary); color: var(--text-primary);
+    border: 1px solid var(--border);
+}
+.btn-lib.secondary:hover { background: var(--bg-hover); }
+.tabs {
+    display: flex; gap: 4px; margin-bottom: 20px;
+    background: var(--bg-tertiary); padding: 4px; border-radius: 10px;
+}
+.tab {
+    flex: 1; padding: 10px 20px; background: transparent;
+    border: none; border-radius: 8px; font-size: 14px;
+    font-weight: 600; cursor: pointer; transition: all 0.3s;
+    color: var(--text-secondary);
+}
+.tab:hover { background: var(--bg-hover); color: var(--text-primary); }
+.tab.active {
+    background: var(--accent); color: white;
+    box-shadow: 0 4px 12px var(--accent-glow);
+}
+.tab-content { display: none; }
+.tab-content.active { display: block; animation: fadeIn 0.3s ease; }
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.format-info {
+    background: rgba(124, 92, 255, 0.1); color: var(--accent-hover);
+    padding: 10px 14px; border-radius: 8px; font-size: 12px;
+    margin-bottom: 18px; border-left: 3px solid var(--accent); line-height: 1.5;
+}
+.format-info strong { color: var(--text-primary); }
+.drop-zone {
+    border: 2px dashed var(--border); border-radius: 12px;
+    padding: 40px 20px; text-align: center; cursor: pointer;
+    transition: all 0.3s ease; background: var(--bg-tertiary); margin-bottom: 18px;
+}
+.drop-zone:hover, .drop-zone.dragover {
+    background: var(--bg-hover); border-color: var(--accent);
+    box-shadow: 0 0 20px var(--accent-glow);
+}
+.drop-zone-icon { font-size: 48px; margin-bottom: 12px; }
+.drop-zone-text { color: var(--text-primary); font-size: 15px; font-weight: 500; }
+.drop-zone-hint { color: var(--text-muted); font-size: 12px; margin-top: 6px; }
+.controls {
+    display: flex; gap: 12px; align-items: center;
+    margin-bottom: 18px; flex-wrap: wrap;
+}
+.quality-control { flex: 1; min-width: 200px; }
+.quality-control label {
+    display: block; color: var(--text-secondary);
+    font-size: 13px; margin-bottom: 6px;
+}
+.quality-control input[type="range"] {
+    width: 100%; height: 6px; border-radius: 3px;
+    appearance: none; background: var(--bg-tertiary); outline: none;
+}
+.quality-control input[type="range"]::-webkit-slider-thumb {
+    appearance: none; width: 18px; height: 18px; border-radius: 50%;
+    background: var(--accent); cursor: pointer;
+    box-shadow: 0 2px 8px var(--accent-glow);
+}
+.checkbox-control {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 14px; background: var(--bg-tertiary);
+    border-radius: 8px; cursor: pointer; border: 1px solid var(--border);
+}
+.checkbox-control input { width: 16px; height: 16px; cursor: pointer; }
+.checkbox-control label { color: var(--text-primary); font-size: 13px; cursor: pointer; }
+.btn {
+    padding: 11px 28px; border: none; border-radius: 8px;
+    font-size: 15px; font-weight: 600; cursor: pointer;
+    transition: all 0.3s ease;
+}
+.btn-convert {
+    background: linear-gradient(135deg, var(--accent) 0%, #a78bfa 100%);
+    color: white; width: 100%; margin-bottom: 14px;
+}
+.btn-convert:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px var(--accent-glow);
+}
+.btn-convert:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.download-buttons { display: flex; gap: 10px; margin-bottom: 14px; }
+.btn-download-all { background: var(--success); color: white; flex: 1; display: none; }
+.btn-download-all:hover { background: #40c057; }
+.btn-download-zip { background: var(--warning); color: var(--bg-primary); flex: 1; display: none; }
+.btn-download-zip:hover { background: #fcc419; }
+.btn-download-zip:disabled { opacity: 0.7; cursor: not-allowed; }
+.results { margin-top: 18px; }
+.result-item {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px; background: var(--bg-tertiary);
+    border-radius: 10px; margin-bottom: 8px;
+    animation: fadeIn 0.3s ease; border: 1px solid var(--border);
+}
+.result-item img, .result-item video {
+    width: 70px; height: 70px; object-fit: cover;
+    border-radius: 8px; border: 2px solid var(--border);
+}
+.result-info { flex: 1; }
+.result-name {
+    font-weight: 600; color: var(--text-primary);
+    font-size: 13px; word-break: break-all;
+}
+.result-format {
+    display: inline-block; padding: 2px 7px; border-radius: 4px;
+    font-size: 10px; font-weight: 600; margin-left: 6px;
+}
+.format-webp { background: rgba(81, 207, 102, 0.2); color: var(--success); }
+.format-webm { background: rgba(124, 92, 255, 0.2); color: var(--accent-hover); }
+.result-size { color: var(--text-muted); font-size: 11px; margin-top: 3px; }
+.result-size .saved { color: var(--success); font-weight: 600; }
+.btn-download {
+    background: var(--accent); color: white; padding: 7px 14px;
+    border-radius: 6px; font-size: 12px; text-decoration: none; white-space: nowrap;
+}
+.btn-download:hover { background: var(--accent-hover); }
+.stats {
+    text-align: center; padding: 12px;
+    background: rgba(81, 207, 102, 0.1);
+    border-radius: 8px; margin-top: 14px; display: none;
+    border: 1px solid rgba(81, 207, 102, 0.2);
+}
+.stats span { font-weight: bold; color: var(--success); }
+.zip-progress, .video-progress {
+    display: none; margin-bottom: 14px; padding: 14px; border-radius: 8px;
+}
+.zip-progress {
+    background: rgba(255, 212, 59, 0.1);
+    border: 1px solid rgba(255, 212, 59, 0.3);
+}
+.video-progress {
+    background: rgba(124, 92, 255, 0.1);
+    border: 1px solid rgba(124, 92, 255, 0.3);
+}
+.zip-progress.active, .video-progress.active { display: block; animation: fadeIn 0.3s ease; }
+.zip-progress-text, .video-progress-text {
+    font-size: 13px; margin-bottom: 8px; text-align: center;
+}
+.zip-progress-text { color: var(--warning); }
+.video-progress-text { color: var(--accent-hover); }
+.progress-bar {
+    width: 100%; height: 6px; background: var(--bg-tertiary);
+    border-radius: 3px; overflow: hidden;
+}
+.progress-fill {
+    height: 100%; width: 0%; transition: width 0.3s ease; border-radius: 3px;
+}
+.zip-progress .progress-fill { background: linear-gradient(90deg, var(--warning), #ffa94d); }
+.video-progress .progress-fill { background: linear-gradient(90deg, var(--accent), #a78bfa); }
+.archive-name-input, .rename-pattern-input {
+    width: 100%; padding: 9px 14px;
+    border: 1px solid var(--border); border-radius: 8px;
+    font-size: 13px; margin-bottom: 14px; display: none;
+    background: var(--bg-tertiary); color: var(--text-primary);
+}
+.archive-name-input:focus, .rename-pattern-input:focus {
+    outline: none; border-color: var(--accent);
+}
+.archive-name-input.visible, .rename-pattern-input.visible { display: block; }
+.password-section {
+    display: none; margin-bottom: 14px; padding: 14px;
+    background: var(--bg-tertiary); border-radius: 10px;
+    border: 1px solid var(--border);
+}
+.password-section.visible { display: block; }
+.password-checkbox {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 10px; cursor: pointer;
+}
+.password-checkbox input { width: 16px; height: 16px; cursor: pointer; }
+.password-checkbox label {
+    color: var(--text-primary); font-size: 13px;
+    font-weight: 600; cursor: pointer;
+}
+.password-input-wrapper { position: relative; display: none; }
+.password-input-wrapper.visible { display: block; }
+.password-input {
+    width: 100%; padding: 9px 40px 9px 14px;
+    border: 1px solid var(--border); border-radius: 8px;
+    font-size: 13px; background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+.password-input:focus { outline: none; border-color: var(--accent); }
+.password-toggle {
+    position: absolute; right: 10px; top: 50%;
+    transform: translateY(-50%); background: none; border: none;
+    cursor: pointer; font-size: 16px; color: var(--accent);
+}
+.password-hint { color: var(--text-muted); font-size: 11px; margin-top: 4px; }
+.encryption-info {
+    background: rgba(124, 92, 255, 0.1); color: var(--accent-hover);
+    padding: 7px 11px; border-radius: 6px; font-size: 11px;
+    margin-top: 8px; border-left: 2px solid var(--accent);
+}
+.warning-box {
+    background: rgba(255, 212, 59, 0.1); color: var(--warning);
+    padding: 9px 14px; border-radius: 8px; font-size: 12px;
+    margin-bottom: 14px; border-left: 3px solid var(--warning); display: none;
+}
+.warning-box.visible { display: block; }
+.error-box {
+    background: rgba(255, 107, 107, 0.1); color: var(--error);
+    padding: 9px 14px; border-radius: 8px; font-size: 12px;
+    margin-bottom: 14px; border-left: 3px solid var(--error); display: none;
+}
+.error-box.visible { display: block; }
+.rename-section {
+    background: var(--bg-tertiary); border-radius: 10px;
+    padding: 14px; margin-bottom: 14px;
+    border: 1px solid var(--border); display: none;
+}
+.rename-section.visible { display: block; }
+.rename-section > label {
+    display: block; color: var(--text-secondary);
+    font-size: 12px; margin-bottom: 6px;
+}
+.rename-examples {
+    margin-top: 8px; font-size: 11px; color: var(--text-muted);
+}
+.rename-examples code {
+    background: var(--bg-secondary); padding: 2px 6px;
+    border-radius: 4px; color: var(--accent-hover);
+}
+.hotkeys-hint {
+    position: fixed; bottom: 20px; right: 20px;
+    background: var(--bg-tertiary); color: var(--text-secondary);
+    padding: 10px 14px; border-radius: 8px; font-size: 11px;
+    border: 1px solid var(--border); opacity: 0.7;
+    transition: opacity 0.3s;
+}
+.hotkeys-hint:hover { opacity: 1; }
+.hotkeys-hint kbd {
+    background: var(--bg-secondary); padding: 1px 6px;
+    border-radius: 3px; color: var(--accent-hover);
+    border: 1px solid var(--border); font-size: 10px;
+}
+</style>
+</head>
+<body>
+<div class="container">
+    <div class="header-row">
+        <div class="logo" id="logoBtn" title="Статус библиотек">ConV</div>
+        <h1>🎬 Конвертер</h1>
+    </div>
+    <p class="subtitle">WebP • WebM (из GIF и видео) · Shift+Click для папок</p>
+
+    <div id="libStatus" class="lib-status"></div>
+
+    <div class="tabs">
+        <button class="tab active" data-tab="webp">📷 WebP</button>
+        <button class="tab" data-tab="webm">🎬 WebM</button>
+    </div>
+
+    <!-- ВКЛАДКА WebP -->
+    <div class="tab-content active" id="tab-webp">
+        <div class="format-info">
+            📌 <strong>WebP</strong> — для статичных изображений. GIF и видео игнорируются.<br>
+            💡 <strong>Shift+Click</strong> по зоне — выбрать папку целиком.
+        </div>
+        <div class="warning-box" id="webpWarning"></div>
+        <div class="drop-zone" id="dropZoneWebP">
+            <div class="drop-zone-icon">📁</div>
+            <div class="drop-zone-text">Перетащите изображения или папку</div>
+            <div class="drop-zone-hint">PNG, JPG, JPEG, BMP · Shift+Click = папка</div>
+            <input type="file" id="fileInputWebP" multiple accept="image/*" hidden>
+        </div>
+        <div class="controls">
+            <div class="quality-control">
+                <label>Качество: <span id="qualityValueWebP">80</span>%</label>
+                <input type="range" id="qualityWebP" min="1" max="100" value="80">
+            </div>
+        </div>
+        <div class="rename-section" id="renameSectionWebP">
+            <label>📝 Шаблон имени файла:</label>
+            <input type="text" id="renamePatternWebP" class="rename-pattern-input visible" 
+                   placeholder="{name}_webp" value="{name}_webp">
+            <div class="rename-examples">
+                Примеры: <code>{name}_webp</code> · <code>{name}_{date}</code> · <code>{index}_{name}</code> · <code>{name}_converted.{ext}</code>
+            </div>
+        </div>
+        <input type="text" id="archiveNameWebP" class="archive-name-input" placeholder="Имя архива" value="webp-images">
+        <div class="password-section" id="passwordSectionWebP">
+            <div class="password-checkbox">
+                <input type="checkbox" id="usePasswordWebP">
+                <label for="usePasswordWebP">🔒 Пароль на архив</label>
+            </div>
+            <div class="password-input-wrapper" id="passwordInputWrapperWebP">
+                <input type="password" id="passwordInputWebP" class="password-input" placeholder="Пароль">
+                <button type="button" class="password-toggle" id="passwordToggleWebP">👁️</button>
+            </div>
+            <div class="password-hint" id="passwordHintWebP" style="display: none;">⚠️ Пароль не может быть пустым</div>
+            <div class="encryption-info" id="encryptionInfoWebP" style="display: none;">🔐 AES-256</div>
+        </div>
+        <button class="btn btn-convert" id="convertBtnWebP" disabled>Конвертировать в WebP</button>
+        <div class="download-buttons">
+            <button class="btn btn-download-all" id="downloadAllBtnWebP">⬇️ Скачать всё</button>
+            <button class="btn btn-download-zip" id="downloadZipBtnWebP">📦 ZIP</button>
+        </div>
+        <div class="zip-progress" id="zipProgressWebP">
+            <div class="zip-progress-text" id="zipProgressTextWebP">Создание архива... 0%</div>
+            <div class="progress-bar"><div class="progress-fill" id="progressFillWebP"></div></div>
+        </div>
+        <div class="stats" id="statsWebP"></div>
+        <div class="results" id="resultsWebP"></div>
+    </div>
+
+    <!-- ВКЛАДКА WebM -->
+    <div class="tab-content" id="tab-webm">
+        <div class="format-info">
+            📌 <strong>WebM</strong> — для анимации. GIF → WebM, Видео → WebM.<br>
+            💡 <strong>Shift+Click</strong> по зоне — выбрать папку целиком.
+        </div>
+        <div class="error-box" id="webmError"></div>
+        <div class="warning-box" id="webmWarning"></div>
+        <div class="drop-zone" id="dropZoneWebM">
+            <div class="drop-zone-icon">🎬</div>
+            <div class="drop-zone-text">Перетащите GIF, видео или папку</div>
+            <div class="drop-zone-hint">GIF, MP4, MOV, AVI, MKV, WebM · Shift+Click = папка</div>
+            <input type="file" id="fileInputWebM" multiple accept="image/gif,video/*" hidden>
+        </div>
+        <div class="controls">
+            <div class="quality-control">
+                <label>Битрейт: <span id="bitrateValue">2.5</span> Мбит/с</label>
+                <input type="range" id="bitrateSlider" min="500" max="10000" step="100" value="2500">
+            </div>
+            <div class="checkbox-control">
+                <input type="checkbox" id="keepAudio" checked>
+                <label for="keepAudio">🔊 Звук</label>
+            </div>
+        </div>
+        <div class="rename-section" id="renameSectionWebM">
+            <label>📝 Шаблон имени файла:</label>
+            <input type="text" id="renamePatternWebM" class="rename-pattern-input visible" 
+                   placeholder="{name}_webm" value="{name}_webm">
+            <div class="rename-examples">
+                Примеры: <code>{name}_webm</code> · <code>{name}_{date}</code> · <code>{index}_{name}</code>
+            </div>
+        </div>
+        <input type="text" id="archiveNameWebM" class="archive-name-input" placeholder="Имя архива" value="webm-files">
+        <div class="password-section" id="passwordSectionWebM">
+            <div class="password-checkbox">
+                <input type="checkbox" id="usePasswordWebM">
+                <label for="usePasswordWebM">🔒 Пароль на архив</label>
+            </div>
+            <div class="password-input-wrapper" id="passwordInputWrapperWebM">
+                <input type="password" id="passwordInputWebM" class="password-input" placeholder="Пароль">
+                <button type="button" class="password-toggle" id="passwordToggleWebM">👁️</button>
+            </div>
+            <div class="password-hint" id="passwordHintWebM" style="display: none;">⚠️ Пароль не может быть пустым</div>
+            <div class="encryption-info" id="encryptionInfoWebM" style="display: none;">🔐 AES-256</div>
+        </div>
+        <button class="btn btn-convert" id="convertBtnWebM" disabled>Конвертировать в WebM</button>
+        <div class="video-progress" id="videoProgress">
+            <div class="video-progress-text" id="videoProgressText">Конвертация... 0%</div>
+            <div class="progress-bar"><div class="progress-fill" id="videoProgressFill"></div></div>
+        </div>
+        <div class="download-buttons">
+            <button class="btn btn-download-all" id="downloadAllBtnWebM">⬇️ Скачать всё</button>
+            <button class="btn btn-download-zip" id="downloadZipBtnWebM">📦 ZIP</button>
+        </div>
+        <div class="zip-progress" id="zipProgressWebM">
+            <div class="zip-progress-text" id="zipProgressTextWebM">Создание архива... 0%</div>
+            <div class="progress-bar"><div class="progress-fill" id="progressFillWebM"></div></div>
+        </div>
+        <div class="stats" id="statsWebM"></div>
+        <div class="results" id="resultsWebM"></div>
+    </div>
+</div>
+
+<div class="hotkeys-hint">
+    <kbd>Ctrl</kbd>+<kbd>Enter</kbd> конвертировать · <kbd>Tab</kbd> вкладки · <kbd>Esc</kbd> очистить
+</div>
+
+<script>
+// ===== ПРОВЕРКА БИБЛИОТЕК =====
+const libStatusEl = document.getElementById('libStatus');
+const libs = {
+    zip: typeof zip !== 'undefined' && zip.ZipWriter,
+    gifuct: typeof GIF !== 'undefined' && GIF.prototype && GIF.prototype.decompressFrames,
+    webapi: typeof MediaRecorder !== 'undefined' && typeof HTMLVideoElement.prototype.captureStream === 'function'
+};
+const libInfo = {
+    zip: { name: 'zip-full.min.js', desc: 'ZIP-архивы', path: 'a-lib/zip-full.min.js', url: 'https://cdn.jsdelivr.net/npm/@zip.js/zip.js@2.7.54/dist/zip-full.min.js', builtin: false },
+    gifuct: { name: 'gifuct-js.js', desc: 'Декодирование GIF', path: 'b-lib/gifuct-js.js', url: 'https://cdn.jsdelivr.net/gh/matt-way/gifuct-js@1.0.0/dist/gifuct-js.js', builtin: false },
+    webapi: { name: 'Web API', desc: 'MediaRecorder, Canvas', path: 'встроены', url: '', builtin: true }
+};
+
+function renderLibStatus() {
+    const criticalLibs = ['zip', 'gifuct'];
+    const allCriticalLoaded = criticalLibs.every(k => libs[k]);
+    const missingLibs = criticalLibs.filter(k => !libs[k]);
+    if (allCriticalLoaded) {
+        libStatusEl.classList.remove('error');
+        libStatusEl.classList.add('ok');
+        let html = `<div style="display:flex;align-items:center;gap:12px;width:100%"><span class="status-icon">✅</span><div class="status-text"><strong>Все компоненты готовы</strong>${!libs.webapi ? '<br><span style="color:var(--warning)">⚠️ Web API недоступны</span>' : ''}</div></div><div class="lib-list">`;
+        for (const k of Object.keys(libInfo)) {
+            const mark = libInfo[k].builtin ? (libs[k] ? '<span class="builtin-mark">✓ встроен</span>' : '<span class="err-mark">✗</span>') : (libs[k] ? '<span class="ok-mark">✓</span>' : '<span class="err-mark">✗</span>');
+            html += `<div class="lib-list-item"><span>${libInfo[k].path} — ${libInfo[k].desc}</span>${mark}</div>`;
+        }
+        libStatusEl.innerHTML = html + '</div>';
+    } else {
+        libStatusEl.classList.remove('ok');
+        libStatusEl.classList.add('error');
+        let html = `<div style="display:flex;align-items:center;gap:12px;width:100%"><span class="status-icon">⚠️</span><div class="status-text"><strong>Не все библиотеки загружены</strong></div></div><div class="lib-list">`;
+        for (const k of criticalLibs) {
+            html += `<div class="lib-list-item"><span>${libInfo[k].path}</span><span class="${libs[k] ? 'ok-mark' : 'err-mark'}">${libs[k] ? '✓' : '✗'}</span></div>`;
+        }
+        html += `</div><div class="status-actions">${missingLibs.map(k => `<a href="${libInfo[k].url}" download="${libInfo[k].name}" class="btn-lib primary">⬇️ ${libInfo[k].name}</a>`).join('')}<button class="btn-lib secondary" onclick="location.reload()">🔄 Обновить</button></div>`;
+        libStatusEl.innerHTML = html;
+    }
+    if (!allCriticalLoaded) libStatusEl.classList.add('visible');
+}
+
+function updateAllZipButtons() {
+    ['WebP', 'WebM'].forEach(tab => {
+        const btn = document.getElementById(`downloadZipBtn${tab}`);
+        if (btn) { btn.disabled = !libs.zip; btn.title = libs.zip ? '' : 'Требуется zip-full.min.js'; }
+    });
+}
+
+function showToast(message, type = 'info') {
+    const toast = document.createElement('div');
+    toast.style.cssText = `position:fixed;top:20px;right:20px;z-index:9999;padding:14px 24px;border-radius:8px;color:white;font-weight:600;box-shadow:0 8px 20px var(--shadow);animation:fadeIn 0.3s ease;background:${type === 'success' ? 'var(--success)' : type === 'error' ? 'var(--error)' : 'var(--accent)'};`;
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    setTimeout(() => {
+        toast.style.transition = 'opacity 0.3s';
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+}
+
+renderLibStatus();
+
+const logoBtn = document.getElementById('logoBtn');
+logoBtn.addEventListener('click', () => {
+    renderLibStatus();
+    libStatusEl.classList.toggle('visible');
+});
+
+document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        document.getElementById(`tab-${tab.dataset.tab}`).classList.add('active');
+    });
+});
+
+function formatSize(bytes) {
+    if (bytes === 0) return '0 Б';
+    const k = 1024;
+    const sizes = ['Б', 'КБ', 'МБ', 'ГБ'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
+
+function isGif(file) { return file.type === 'image/gif' || /\.gif$/i.test(file.name); }
+function isVideo(file) { return file.type.startsWith('video/') || /\.(mp4|mov|avi|mkv|webm|wmv|flv|m4v)$/i.test(file.name); }
+
+// ===== ПАКЕТНОЕ ПЕРЕИМЕНОВАНИЕ =====
+function applyRenamePattern(pattern, file, index) {
+    const nameWithoutExt = file.name.replace(/\.[^.]+$/, '');
+    const ext = file.name.split('.').pop();
+    const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const time = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
+    let newName = pattern
+        .replace(/\{name\}/g, nameWithoutExt)
+        .replace(/\{index\}/g, String(index + 1).padStart(3, '0'))
+        .replace(/\{date\}/g, date)
+        .replace(/\{time\}/g, time)
+        .replace(/\{ext\}/g, ext);
+    return newName;
+}
+
+function setupPasswordSection(suffix) {
+    const usePassword = document.getElementById(`usePassword${suffix}`);
+    const wrapper = document.getElementById(`passwordInputWrapper${suffix}`);
+    const input = document.getElementById(`passwordInput${suffix}`);
+    const toggle = document.getElementById(`passwordToggle${suffix}`);
+    const hint = document.getElementById(`passwordHint${suffix}`);
+    const info = document.getElementById(`encryptionInfo${suffix}`);
+    usePassword.addEventListener('change', () => {
+        if (usePassword.checked) {
+            wrapper.classList.add('visible'); info.style.display = 'block'; input.focus();
+        } else {
+            wrapper.classList.remove('visible'); info.style.display = 'none';
+            input.value = ''; hint.style.display = 'none';
+        }
+    });
+    toggle.addEventListener('click', () => {
+        if (input.type === 'password') { input.type = 'text'; toggle.textContent = '🙈'; }
+        else { input.type = 'password'; toggle.textContent = '👁️'; }
+    });
+}
+['WebP', 'WebM'].forEach(setupPasswordSection);
+
+// ===== ВКЛАДКА WebP =====
+const dropZoneWebP = document.getElementById('dropZoneWebP');
+const fileInputWebP = document.getElementById('fileInputWebP');
+const convertBtnWebP = document.getElementById('convertBtnWebP');
+const qualitySliderWebP = document.getElementById('qualityWebP');
+const qualityValueWebP = document.getElementById('qualityValueWebP');
+const resultsDivWebP = document.getElementById('resultsWebP');
+const statsDivWebP = document.getElementById('statsWebP');
+const webpWarning = document.getElementById('webpWarning');
+const renameSectionWebP = document.getElementById('renameSectionWebP');
+const renamePatternWebP = document.getElementById('renamePatternWebP');
+let selectedFilesWebP = [];
+let convertedFilesWebP = [];
+
+qualitySliderWebP.addEventListener('input', () => qualityValueWebP.textContent = qualitySliderWebP.value);
+
+// Shift+Click для выбора папки
+dropZoneWebP.addEventListener('click', (e) => {
+    if (e.shiftKey) {
+        fileInputWebP.setAttribute('webkitdirectory', '');
+        fileInputWebP.setAttribute('directory', '');
+    } else {
+        fileInputWebP.removeAttribute('webkitdirectory');
+        fileInputWebP.removeAttribute('directory');
+    }
+    fileInputWebP.click();
+});
+
+function handleFilesWebP(files) {
+    selectedFilesWebP = Array.from(files).filter(f => f.type.startsWith('image/') || f.type.startsWith('video/') || /\.(png|jpg|jpeg|bmp|webp|gif)$/i.test(f.name));
+    if (selectedFilesWebP.length > 0) {
+        convertBtnWebP.disabled = false;
+        const gifCount = selectedFilesWebP.filter(isGif).length;
+        const videoCount = selectedFilesWebP.filter(isVideo).length;
+        const staticCount = selectedFilesWebP.length - gifCount - videoCount;
+        const skipped = gifCount + videoCount;
+        if (skipped > 0) {
+            const parts = [];
+            if (gifCount > 0) parts.push(`GIF: ${gifCount}`);
+            if (videoCount > 0) parts.push(`видео: ${videoCount}`);
+            webpWarning.textContent = `⚠️ Пропущено: ${parts.join(', ')}. Используйте вкладку WebM.`;
+            webpWarning.classList.add('visible');
+        } else {
+            webpWarning.classList.remove('visible');
+        }
+        dropZoneWebP.querySelector('.drop-zone-text').textContent = `Выбрано: ${staticCount} изображений`;
+        if (staticCount > 0) renameSectionWebP.classList.add('visible');
+    }
+}
+
+fileInputWebP.addEventListener('change', (e) => handleFilesWebP(e.target.files));
+['dragover', 'dragleave', 'drop'].forEach(evt => {
+    dropZoneWebP.addEventListener(evt, (e) => {
+        e.preventDefault();
+        if (evt === 'dragover') dropZoneWebP.classList.add('dragover');
+        else {
+            dropZoneWebP.classList.remove('dragover');
+            if (evt === 'drop') handleFilesWebP(e.dataTransfer.files);
+        }
+    });
+});
+
+function convertToWebP(file, quality) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = img.width; canvas.height = img.height;
+                canvas.getContext('2d').drawImage(img, 0, 0);
+                canvas.toBlob((blob) => {
+                    if (!blob) return reject(new Error('Не удалось создать WebP'));
+                    resolve({
+                        name: file.name.replace(/\.[^.]+$/, '') + '.webp',
+                        blob, url: URL.createObjectURL(blob),
+                        preview: e.target.result, format: 'webp', originalName: file.name
+                    });
+                }, 'image/webp', quality);
+            };
+            img.onerror = reject;
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+convertBtnWebP.addEventListener('click', async () => {
+    convertedFilesWebP = [];
+    resultsDivWebP.innerHTML = '';
+    statsDivWebP.style.display = 'none';
+    document.getElementById('downloadAllBtnWebP').style.display = 'none';
+    document.getElementById('downloadZipBtnWebP').style.display = 'none';
+    document.getElementById('archiveNameWebP').classList.remove('visible');
+    document.getElementById('passwordSectionWebP').classList.remove('visible');
+    convertBtnWebP.disabled = true;
+    convertBtnWebP.textContent = 'Конвертация...';
+    const quality = qualitySliderWebP.value / 100;
+    const pattern = renamePatternWebP.value || '{name}_webp';
+    let totalOriginal = 0, totalConverted = 0, skipped = 0, index = 0;
+    for (const file of selectedFilesWebP) {
+        if (isGif(file) || isVideo(file)) { skipped++; continue; }
+        try {
+            const result = await convertToWebP(file, quality);
+            const newName = applyRenamePattern(pattern, file, index);
+            result.name = newName.replace(/\.[^.]+$/, '') + '.webp';
+            convertedFilesWebP.push(result);
+            totalOriginal += file.size;
+            totalConverted += result.blob.size;
+            addResultItem(resultsDivWebP, result, file.size, 'webp');
+            index++;
+        } catch (err) {
+            showToast(`❌ ${file.name}: ${err.message}`, 'error');
+        }
+    }
+    const saved = totalOriginal - totalConverted;
+    const percent = totalOriginal > 0 ? ((saved / totalOriginal) * 100).toFixed(1) : 0;
+    statsDivWebP.innerHTML = `Всего${skipped > 0 ? ` (пропущено: ${skipped})` : ''}: <span>${formatSize(totalOriginal)}</span> → <span>${formatSize(totalConverted)}</span> (экономия <span>${percent}%</span>)`;
+    statsDivWebP.style.display = 'block';
+    if (convertedFilesWebP.length > 0) {
+        document.getElementById('downloadAllBtnWebP').style.display = 'block';
+        if (convertedFilesWebP.length > 1) {
+            document.getElementById('downloadZipBtnWebP').style.display = 'block';
+            document.getElementById('archiveNameWebP').classList.add('visible');
+            document.getElementById('passwordSectionWebP').classList.add('visible');
+            updateAllZipButtons();
+        }
+    }
+    convertBtnWebP.disabled = false;
+    convertBtnWebP.textContent = 'Конвертировать в WebP';
+});
+
+document.getElementById('downloadAllBtnWebP').addEventListener('click', () => {
+    convertedFilesWebP.forEach((f, i) => setTimeout(() => {
+        const a = document.createElement('a');
+        a.href = f.url; a.download = f.name; a.click();
+    }, i * 300));
+});
+
+// ===== ВКЛАДКА WebM =====
+const dropZoneWebM = document.getElementById('dropZoneWebM');
+const fileInputWebM = document.getElementById('fileInputWebM');
+const convertBtnWebM = document.getElementById('convertBtnWebM');
+const bitrateSlider = document.getElementById('bitrateSlider');
+const bitrateValue = document.getElementById('bitrateValue');
+const keepAudio = document.getElementById('keepAudio');
+const resultsDivWebM = document.getElementById('resultsWebM');
+const statsDivWebM = document.getElementById('statsWebM');
+const webmWarning = document.getElementById('webmWarning');
+const webmError = document.getElementById('webmError');
+const videoProgress = document.getElementById('videoProgress');
+const videoProgressText = document.getElementById('videoProgressText');
+const videoProgressFill = document.getElementById('videoProgressFill');
+const renameSectionWebM = document.getElementById('renameSectionWebM');
+const renamePatternWebM = document.getElementById('renamePatternWebM');
+let selectedFilesWebM = [];
+let convertedFilesWebM = [];
+
+bitrateSlider.addEventListener('input', () => {
+    bitrateValue.textContent = (bitrateSlider.value / 1000).toFixed(1);
+});
+
+if (!libs.webapi) {
+    webmError.textContent = '❌ Web API не поддерживаются. Используйте Chrome/Edge/Firefox.';
+    webmError.classList.add('visible');
+    convertBtnWebM.disabled = true;
+}
+
+dropZoneWebM.addEventListener('click', (e) => {
+    if (e.shiftKey) {
+        fileInputWebM.setAttribute('webkitdirectory', '');
+        fileInputWebM.setAttribute('directory', '');
+    } else {
+        fileInputWebM.removeAttribute('webkitdirectory');
+        fileInputWebM.removeAttribute('directory');
+    }
+    fileInputWebM.click();
+});
+
+function handleFilesWebM(files) {
+    selectedFilesWebM = Array.from(files).filter(f => isGif(f) || isVideo(f) || f.type.startsWith('image/') || f.type.startsWith('video/'));
+    if (selectedFilesWebM.length > 0) {
+        convertBtnWebM.disabled = !libs.webapi;
+        const gifCount = selectedFilesWebM.filter(isGif).length;
+        const videoCount = selectedFilesWebM.filter(isVideo).length;
+        const otherCount = selectedFilesWebM.length - gifCount - videoCount;
+        if (otherCount > 0) {
+            webmWarning.textContent = `⚠️ Пропущено: ${otherCount} неподходящих файлов.`;
+            webmWarning.classList.add('visible');
+        } else {
+            webmWarning.classList.remove('visible');
+        }
+        const parts = [];
+        if (gifCount > 0) parts.push(`GIF: ${gifCount}`);
+        if (videoCount > 0) parts.push(`видео: ${videoCount}`);
+        dropZoneWebM.querySelector('.drop-zone-text').textContent = `Выбрано: ${parts.join(', ') || '0 файлов'}`;
+        if (gifCount + videoCount > 0) renameSectionWebM.classList.add('visible');
+    }
+}
+
+fileInputWebM.addEventListener('change', (e) => handleFilesWebM(e.target.files));
+['dragover', 'dragleave', 'drop'].forEach(evt => {
+    dropZoneWebM.addEventListener(evt, (e) => {
+        e.preventDefault();
+        if (evt === 'dragover') dropZoneWebM.classList.add('dragover');
+        else {
+            dropZoneWebM.classList.remove('dragover');
+            if (evt === 'drop') handleFilesWebM(e.dataTransfer.files);
+        }
+    });
+});
+
+async function convertGifToWebM(file, quality) {
+    if (!libs.gifuct) throw new Error('Библиотека gifuct-js не загружена');
+    const buffer = await file.arrayBuffer();
+    const gifParser = new GIF(buffer);
+    const frames = gifParser.decompressFrames(true);
+    if (!frames || frames.length === 0) throw new Error('В GIF нет кадров');
+    const width = gifParser.raw.lsd.width;
+    const height = gifParser.raw.lsd.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    const stream = canvas.captureStream(30);
+    let mimeType = 'video/webm; codecs=vp9';
+    if (!MediaRecorder.isTypeSupported(mimeType)) {
+        mimeType = 'video/webm; codecs=vp8';
+        if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm';
+    }
+    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: quality * 100000 });
+    const chunks = [];
+    recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+    return new Promise((resolve, reject) => {
+        recorder.onstop = () => {
+            const blob = new Blob(chunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            resolve({
+                name: file.name.replace(/\.[^.]+$/, '') + '.webm',
+                blob, url, preview: canvas.toDataURL('image/png'),
+                format: 'webm', frameCount: frames.length, source: 'gif', originalName: file.name
+            });
+        };
+        recorder.onerror = reject;
+        recorder.start();
+        let frameIndex = 0;
+        let previousImageData = ctx.getImageData(0, 0, width, height);
+        let restoreImageData = null;
+        function drawNextFrame() {
+            if (frameIndex >= frames.length) {
+                recorder.stop(); stream.getTracks().forEach(t => t.stop()); return;
+            }
+            const frame = frames[frameIndex];
+            if (frame.disposalType === 2) restoreImageData = ctx.getImageData(0, 0, width, height);
+            const patchData = new ImageData(frame.patch, frame.dims.width, frame.dims.height);
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = frame.dims.width; tempCanvas.height = frame.dims.height;
+            tempCanvas.getContext('2d').putImageData(patchData, 0, 0);
+            ctx.drawImage(tempCanvas, frame.dims.left, frame.dims.top);
+            if (frame.disposalType === 2 && restoreImageData) {
+                ctx.putImageData(restoreImageData, 0, 0); restoreImageData = null;
+            } else if (frame.disposalType === 3 && previousImageData) {
+                ctx.putImageData(previousImageData, 0, 0);
+            }
+            previousImageData = ctx.getImageData(0, 0, width, height);
+            frameIndex++;
+            setTimeout(drawNextFrame, frame.delay || 100);
+        }
+        drawNextFrame();
+    });
+}
+
+async function convertVideoToWebM(file, bitrate, withAudio, onProgress) {
+    return new Promise((resolve, reject) => {
+        const video = document.createElement('video');
+        video.playsInline = true; video.preload = 'auto';
+        video.muted = true; video.volume = 0;
+        video.src = URL.createObjectURL(file);
+        video.onloadedmetadata = async () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            try {
+                await video.play();
+                let originalStream = null;
+                try {
+                    if (video.captureStream) originalStream = video.captureStream();
+                    else if (video.mozCaptureStream) originalStream = video.mozCaptureStream();
+                } catch (e) { console.warn('Не удалось захватить stream:', e); }
+                const canvasStream = canvas.captureStream(30);
+                const finalStream = new MediaStream();
+                canvasStream.getVideoTracks().forEach(t => finalStream.addTrack(t));
+                if (withAudio && originalStream) {
+                    const audioTracks = originalStream.getAudioTracks();
+                    if (audioTracks.length > 0) audioTracks.forEach(t => finalStream.addTrack(t));
+                }
+                let mimeType = 'video/webm; codecs=vp9,opus';
+                if (!MediaRecorder.isTypeSupported(mimeType)) {
+                    mimeType = 'video/webm; codecs=vp9';
+                    if (!MediaRecorder.isTypeSupported(mimeType)) {
+                        mimeType = 'video/webm; codecs=vp8';
+                        if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm';
+                    }
+                }
+                const recorder = new MediaRecorder(finalStream, { mimeType, videoBitsPerSecond: bitrate * 1000 });
+                const chunks = [];
+                recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+                recorder.onstop = () => {
+                    const blob = new Blob(chunks, { type: 'video/webm' });
+                    const url = URL.createObjectURL(blob);
+                    const previewCanvas = document.createElement('canvas');
+                    previewCanvas.width = Math.min(320, video.videoWidth);
+                    previewCanvas.height = previewCanvas.width * (video.videoHeight / video.videoWidth);
+                    previewCanvas.getContext('2d').drawImage(video, 0, 0, previewCanvas.width, previewCanvas.height);
+                    resolve({
+                        name: file.name.replace(/\.[^.]+$/, '') + '.webm',
+                        blob, url, preview: previewCanvas.toDataURL('image/png'),
+                        format: 'webm', duration: video.duration, source: 'video',
+                        hasAudio: withAudio && originalStream && originalStream.getAudioTracks().length > 0,
+                        originalName: file.name
+                    });
+                    canvasStream.getTracks().forEach(t => t.stop());
+                    if (originalStream) originalStream.getTracks().forEach(t => t.stop());
+                    URL.revokeObjectURL(video.src);
+                };
+                recorder.onerror = (e) => reject(new Error('Ошибка записи: ' + (e.error || 'unknown')));
+                function drawFrame() {
+                    if (video.ended || video.paused) {
+                        if (recorder.state === 'recording') recorder.stop(); return;
+                    }
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    if (video.duration && onProgress) {
+                        const percent = Math.min(99, (video.currentTime / video.duration) * 100);
+                        onProgress(percent);
+                    }
+                    requestAnimationFrame(drawFrame);
+                }
+                recorder.start(); drawFrame();
+                video.onended = () => { if (recorder.state === 'recording') recorder.stop(); };
+            } catch (err) { reject(err); URL.revokeObjectURL(video.src); }
+        };
+        video.onerror = () => reject(new Error('Не удалось загрузить видео'));
+    });
+}
+
+convertBtnWebM.addEventListener('click', async () => {
+    if (!libs.webapi) { showToast('❌ Web API не поддерживаются', 'error'); return; }
+    convertedFilesWebM = [];
+    resultsDivWebM.innerHTML = '';
+    statsDivWebM.style.display = 'none';
+    document.getElementById('downloadAllBtnWebM').style.display = 'none';
+    document.getElementById('downloadZipBtnWebM').style.display = 'none';
+    document.getElementById('archiveNameWebM').classList.remove('visible');
+    document.getElementById('passwordSectionWebM').classList.remove('visible');
+    convertBtnWebM.disabled = true;
+    convertBtnWebM.textContent = 'Конвертация...';
+    const bitrate = parseInt(bitrateSlider.value);
+    const withAudio = keepAudio.checked;
+    const pattern = renamePatternWebM.value || '{name}_webm';
+    let totalOriginal = 0, totalConverted = 0, skipped = 0;
+    let gifCount = 0, videoCount = 0, index = 0;
+    for (let i = 0; i < selectedFilesWebM.length; i++) {
+        const file = selectedFilesWebM[i];
+        if (!isGif(file) && !isVideo(file)) { skipped++; continue; }
+        videoProgress.classList.add('active');
+        videoProgressText.textContent = `Файл ${i + 1}/${selectedFilesWebM.length}: ${file.name}... 0%`;
+        videoProgressFill.style.width = '0%';
+        try {
+            let result;
+            if (isGif(file)) {
+                result = await convertGifToWebM(file, bitrate); gifCount++;
+            } else {
+                result = await convertVideoToWebM(file, bitrate, withAudio, (percent) => {
+                    videoProgressFill.style.width = percent + '%';
+                    videoProgressText.textContent = `Файл ${i + 1}/${selectedFilesWebM.length}: ${file.name}... ${percent.toFixed(0)}%`;
+                });
+                videoCount++;
+            }
+            const newName = applyRenamePattern(pattern, file, index);
+            result.name = newName.replace(/\.[^.]+$/, '') + '.webm';
+            convertedFilesWebM.push(result);
+            totalOriginal += file.size;
+            totalConverted += result.blob.size;
+            addResultItem(resultsDivWebM, result, file.size, 'webm');
+            index++;
+        } catch (err) {
+            console.error('Ошибка:', file.name, err);
+            showToast(`❌ ${file.name}: ${err.message}`, 'error');
+        }
+    }
+    videoProgress.classList.remove('active');
+    const saved = totalOriginal - totalConverted;
+    const percent = totalOriginal > 0 ? ((saved / totalOriginal) * 100).toFixed(1) : 0;
+    let typeInfo = '';
+    const parts = [];
+    if (gifCount > 0) parts.push(`GIF: ${gifCount}`);
+    if (videoCount > 0) parts.push(`видео: ${videoCount}`);
+    if (parts.length > 0) typeInfo = ` (${parts.join(', ')})`;
+    statsDivWebM.innerHTML = `Всего${typeInfo}${skipped > 0 ? ` · пропущено: ${skipped}` : ''}: <span>${formatSize(totalOriginal)}</span> → <span>${formatSize(totalConverted)}</span> (экономия <span>${percent}%</span>)`;
+    statsDivWebM.style.display = 'block';
+    if (convertedFilesWebM.length > 0) {
+        document.getElementById('downloadAllBtnWebM').style.display = 'block';
+        if (convertedFilesWebM.length > 1) {
+            document.getElementById('downloadZipBtnWebM').style.display = 'block';
+            document.getElementById('archiveNameWebM').classList.add('visible');
+            document.getElementById('passwordSectionWebM').classList.add('visible');
+            updateAllZipButtons();
+        }
+    }
+    convertBtnWebM.disabled = false;
+    convertBtnWebM.textContent = 'Конвертировать в WebM';
+});
+
+document.getElementById('downloadAllBtnWebM').addEventListener('click', () => {
+    convertedFilesWebM.forEach((f, i) => setTimeout(() => {
+        const a = document.createElement('a');
+        a.href = f.url; a.download = f.name; a.click();
+    }, i * 300));
+});
+
+function addResultItem(container, result, originalSize, format) {
+    const item = document.createElement('div');
+    item.className = 'result-item';
+    const saved = originalSize - result.blob.size;
+    const percent = ((saved / originalSize) * 100).toFixed(1);
+    const savedText = saved > 0
+        ? `<span class="saved">-${percent}% (${formatSize(saved)})</span>`
+        : `<span style="color:var(--error)">+${formatSize(Math.abs(saved))}</span>`;
+    let formatBadge = '';
+    if (format === 'webp') {
+        formatBadge = '<span class="result-format format-webp">WebP</span>';
+    } else {
+        let details = '';
+        if (result.source === 'gif') details = `GIF · ${result.frameCount} кадров`;
+        else if (result.source === 'video') {
+            details = `видео · ${result.duration.toFixed(1)} сек`;
+            if (result.hasAudio) details += ' · 🔊';
+        }
+        formatBadge = `<span class="result-format format-webm">WebM${details ? ' · ' + details : ''}</span>`;
+    }
+    const preview = format === 'webp'
+        ? `<img src="${result.preview}" alt="${result.name}">`
+        : `<video src="${result.url}" muted loop autoplay></video>`;
+    item.innerHTML = `
+        ${preview}
+        <div class="result-info">
+            <div class="result-name">${result.name} ${formatBadge}</div>
+            <div class="result-size">${formatSize(originalSize)} → ${formatSize(result.blob.size)} ${savedText}</div>
+        </div>
+        <a href="${result.url}" download="${result.name}" class="btn-download">⬇️</a>
+    `;
+    container.appendChild(item);
+}
+
+async function createZipArchive(convertedFiles, archiveNameInput, usePassword, passwordInput, passwordHint, zipProgress, zipProgressText, progressFill, downloadZipBtn) {
+    if (!libs.zip) { showToast('❌ Библиотека zip.js не загружена!', 'error'); return; }
+    if (convertedFiles.length === 0) return;
+    let password = null;
+    if (usePassword.checked) {
+        password = passwordInput.value.trim();
+        if (!password) {
+            passwordHint.style.display = 'block';
+            passwordInput.focus();
+            passwordInput.style.borderColor = 'var(--error)';
+            setTimeout(() => { passwordInput.style.borderColor = 'var(--border)'; }, 2000);
+            return;
+        }
+    }
+    downloadZipBtn.disabled = true;
+    downloadZipBtn.textContent = 'Создание...';
+    zipProgress.classList.add('active');
+    progressFill.style.width = '0%';
+    zipProgressText.textContent = 'Создание архива... 0%';
+    try {
+        const total = convertedFiles.length;
+        const writerOptions = { bufferedWrite: true, keepOrder: true };
+        if (password) {
+            writerOptions.password = password;
+            writerOptions.encryptionStrength = 3;
+        }
+        const blobWriter = new zip.BlobWriter('application/zip');
+        const zipWriter = new zip.ZipWriter(blobWriter, writerOptions);
+        for (let i = 0; i < total; i++) {
+            const file = convertedFiles[i];
+            await zipWriter.add(file.name, new zip.BlobReader(file.blob), { level: 6, lastModDate: new Date() });
+            const percent = Math.round(((i + 1) / total) * 90);
+            progressFill.style.width = percent + '%';
+            zipProgressText.textContent = `Добавление файлов... ${percent}%`;
+        }
+        progressFill.style.width = '95%';
+        zipProgressText.textContent = 'Финализация... 95%';
+        const zipBlob = await zipWriter.close();
+        progressFill.style.width = '100%';
+        zipProgressText.textContent = 'Готово! 100%';
+        const url = URL.createObjectURL(zipBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        let archiveName = archiveNameInput.value.trim() || 'archive';
+        archiveName = archiveName.replace(/[^a-zA-Zа-яА-Я0-9_-]/g, '_');
+        a.download = `${archiveName}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setTimeout(() => zipProgress.classList.remove('active'), 2000);
+        showToast(`✅ Архив${password ? ' 🔐 с паролем' : ''} создан!`, 'success');
+    } catch (err) {
+        showToast('❌ Ошибка: ' + err.message, 'error');
+        zipProgress.classList.remove('active');
+    } finally {
+        downloadZipBtn.disabled = false;
+        downloadZipBtn.textContent = '📦 ZIP';
+    }
+}
+
+document.getElementById('downloadZipBtnWebP').addEventListener('click', () => {
+    createZipArchive(convertedFilesWebP, document.getElementById('archiveNameWebP'), document.getElementById('usePasswordWebP'), document.getElementById('passwordInputWebP'), document.getElementById('passwordHintWebP'), document.getElementById('zipProgressWebP'), document.getElementById('zipProgressTextWebP'), document.getElementById('progressFillWebP'), document.getElementById('downloadZipBtnWebP'));
+});
+
+document.getElementById('downloadZipBtnWebM').addEventListener('click', () => {
+    createZipArchive(convertedFilesWebM, document.getElementById('archiveNameWebM'), document.getElementById('usePasswordWebM'), document.getElementById('passwordInputWebM'), document.getElementById('passwordHintWebM'), document.getElementById('zipProgressWebM'), document.getElementById('zipProgressTextWebM'), document.getElementById('progressFillWebM'), document.getElementById('downloadZipBtnWebM'));
+});
+
+// ===== ГОРЯЧИЕ КЛАВИШИ =====
+document.addEventListener('keydown', (e) => {
+    // Ctrl+Enter — конвертация
+    if (e.ctrlKey && e.key === 'Enter') {
+        e.preventDefault();
+        const activeTab = document.querySelector('.tab.active').dataset.tab;
+        if (activeTab === 'webp' && !convertBtnWebP.disabled) convertBtnWebP.click();
+        else if (activeTab === 'webm' && !convertBtnWebM.disabled) convertBtnWebM.click();
+    }
+    // Tab — переключение вкладок (только если не в input)
+    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        const tabs = Array.from(document.querySelectorAll('.tab'));
+        const currentIndex = tabs.findIndex(t => t.classList.contains('active'));
+        const nextIndex = (currentIndex + 1) % tabs.length;
+        tabs[nextIndex].click();
+    }
+    // Escape — очистить результаты
+    if (e.key === 'Escape') {
+        const activeTab = document.querySelector('.tab.active').dataset.tab;
+        if (activeTab === 'webp') {
+            resultsDivWebP.innerHTML = '';
+            statsDivWebP.style.display = 'none';
+            document.getElementById('downloadAllBtnWebP').style.display = 'none';
+            document.getElementById('downloadZipBtnWebP').style.display = 'none';
+            document.getElementById('archiveNameWebP').classList.remove('visible');
+            document.getElementById('passwordSectionWebP').classList.remove('visible');
+            renameSectionWebP.classList.remove('visible');
+            selectedFilesWebP = [];
+            convertedFilesWebP = [];
+            convertBtnWebP.disabled = true;
+            dropZoneWebP.querySelector('.drop-zone-text').textContent = 'Перетащите изображения или папку';
+            webpWarning.classList.remove('visible');
+        } else if (activeTab === 'webm') {
+            resultsDivWebM.innerHTML = '';
+            statsDivWebM.style.display = 'none';
+            document.getElementById('downloadAllBtnWebM').style.display = 'none';
+            document.getElementById('downloadZipBtnWebM').style.display = 'none';
+            document.getElementById('archiveNameWebM').classList.remove('visible');
+            document.getElementById('passwordSectionWebM').classList.remove('visible');
+            renameSectionWebM.classList.remove('visible');
+            selectedFilesWebM = [];
+            convertedFilesWebM = [];
+            convertBtnWebM.disabled = true;
+            dropZoneWebM.querySelector('.drop-zone-text').textContent = 'Перетащите GIF, видео или папку';
+            webmWarning.classList.remove('visible');
+            videoProgress.classList.remove('active');
+        }
+    }
+});
+</script>
+</body>
+</html>
