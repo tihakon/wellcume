@@ -9,12 +9,11 @@
         *runKalimba v1f2a*
         ==================
         Профиль под паролем (единый формат privEnc):
-        - В IndexedDB (cryptochat_keys/keys/identity) privB64 больше не хранится открытым.
+        - В IndexedDB (cryptochat_keys/keys/identity) privB64 не хранится.
           Вместо него — privEnc: { v:1, enc:true, salt, iv, ct } (PBKDF2-SHA-256 → AES-256-CBC).
-        - Пароль профиля спрашивается при создании, импорте, экспорте, проверке подписи.
+        - Пароль профиля обязателен: при создании, импорте, экспорте, проверке подписи.
+        - Открытый экспорт privB64 убран — только зашифрованный.
         - Импорт понимает и старый формат с privB64 — при сохранении он шифруется.
-        - Экспорт по умолчанию — зашифрованный (privEnc); открытый privB64 — только
-          по отдельной кнопке с предупреждением.
         - Вкладка «Конфиг» без изменений: { v:1, enc:true, salt, iv, ct }.
     -->
     <style>
@@ -270,10 +269,9 @@
 
                 <button type="button" class="btn-A1" onclick="verifyIdentityFlow()">🧪 Проверить подпись</button>
                 <div class="row">
-                    <button type="button" class="btn-A1 secondary" onclick="exportIdentityEncrypted()">📤 Экспорт (шифр.)</button>
+                    <button type="button" class="btn-A1 secondary" onclick="exportIdentityEncrypted()">📤 Экспорт</button>
                     <button type="button" class="btn-A1 secondary" onclick="importIdentityFlow()">📥 Импорт</button>
                 </div>
-                <button type="button" class="btn-A1 secondary" onclick="exportIdentityOpen()" style="color:#e3b341;">📤 Экспорт открытым (небезопасно)</button>
                 <button type="button" class="btn-A1 danger" onclick="resetIdentityFlow()">🗑️ Сбросить личность</button>
             </div>
 
@@ -407,7 +405,7 @@ async function idbDelete(key) {
 }
 
 // =========================================================================
-// Общий AES-CBC (PBKDF2-SHA-256, 100000) — используется и для профиля, и для конфига
+// Общий AES-CBC (PBKDF2-SHA-256, 100000) — для профиля и конфига
 // =========================================================================
 async function deriveAesKey(password, salt) {
     const enc = new TextEncoder();
@@ -500,7 +498,7 @@ async function verifyBytes(pubKey, sigB64, bytes) {
     } catch { return false; }
 }
 
-// Проверка личности без пароля: uid ↔ pubB64.
+// Проверка uid ↔ pubB64 без пароля
 async function verifyUidOnly(identity) {
     try {
         if (!identity || !identity.uid || !identity.pubB64) return false;
@@ -509,8 +507,7 @@ async function verifyUidOnly(identity) {
     } catch { return false; }
 }
 
-// Полная проверка личности с паролем: uid ↔ pubB64 + sign→verify probe.
-// Возвращает { ok, privB64? } — privB64 только для немедленного использования.
+// Полная проверка с паролем: uid ↔ pubB64 + sign→verify probe
 async function verifyIdentityWithPassword(identity, password) {
     try {
         if (!identity || !identity.uid || !identity.pubB64) return { ok: false };
@@ -521,7 +518,7 @@ async function verifyIdentityWithPassword(identity, password) {
         if (identity.privEnc) {
             privB64 = await decryptPrivB64(identity.privEnc, password);
         } else if (identity.privB64) {
-            privB64 = identity.privB64; // старый формат
+            privB64 = identity.privB64; // старый формат (при импорте будет зашифрован)
         } else {
             return { ok: false };
         }
@@ -565,7 +562,7 @@ async function renderProfile() {
     }
 }
 
-// Создание: спрашиваем пароль дважды, шифруем privB64 → privEnc
+// Создание: пароль обязателен, privB64 шифруется → privEnc
 async function createIdentityFlow() {
     const btn = document.getElementById('createBtn');
     const name = (document.getElementById('displayNameInput').value || '').trim();
@@ -605,7 +602,7 @@ async function createIdentityFlow() {
     }
 }
 
-// Импорт: понимает новый {privEnc} и старый {privB64}. Старый — шифруем при сохранении.
+// Импорт: новый {privEnc} или старый {privB64} (шифруется при сохранении)
 async function importIdentityFlow() {
     const input = document.createElement('input');
     input.type = 'file';
@@ -627,21 +624,20 @@ async function importIdentityFlow() {
             let privEnc = obj.privEnc || null;
             let privB64 = obj.privB64 || null;
 
-            // Если пришёл зашифрованный — расшифруем для самопроверки
             if (privEnc) {
                 const pwd = prompt('Пароль профиля (для расшифровки файла):');
                 if (pwd === null) return;
                 privB64 = await decryptPrivB64(privEnc, pwd);
             }
 
-            // Самопроверка подписи
+            // Самопроверка
             const { publicKey, privateKey } = await importKeyPair({ pubB64: obj.pubB64, privB64 });
             const probeHash = await sha256Bytes('probe');
             const sig = await signBytes(privateKey, probeHash);
             const ok = await verifyBytes(publicKey, sig, probeHash);
             if (!ok) throw new Error('ключ не прошёл самопроверку');
 
-            // Если пришёл старый открытый privB64 — шифруем его перед сохранением
+            // Старый открытый privB64 — шифруем при сохранении
             if (!privEnc) {
                 const pwd1 = prompt('Файл содержит открытый приватный ключ.\nПридумайте пароль профиля для его шифрования:');
                 if (pwd1 === null) return;
@@ -669,11 +665,13 @@ async function importIdentityFlow() {
     input.click();
 }
 
-// Экспорт зашифрованный (по умолчанию): отдаём privEnc как есть
+// Экспорт только зашифрованный: отдаём privEnc как есть
 async function exportIdentityEncrypted() {
     const identity = currentIdentity || await idbGet(IDB_KEY);
     if (!identity) return showStatus('profile', 'Сначала создайте личность.', 'err');
-    if (!identity.privEnc) return showStatus('profile', 'В профиле нет privEnc (старый формат?) — используйте открытый экспорт.', 'err');
+    if (!identity.privEnc) {
+        return showStatus('profile', 'В профиле нет privEnc (старый формат). Переимпортируйте профиль, чтобы зашифровать.', 'err');
+    }
     const out = {
         uid: identity.uid,
         pubB64: identity.pubB64,
@@ -691,41 +689,6 @@ async function exportIdentityEncrypted() {
     showStatus('profile', 'Экспортирован ЗАШИФРОВАННЫЙ профиль (privEnc). Пароль потребуется при импорте.', 'ok');
 }
 
-// Экспорт открытым privB64 (небезопасно) — требует пароль для расшифровки privEnc
-async function exportIdentityOpen() {
-    const identity = currentIdentity || await idbGet(IDB_KEY);
-    if (!identity) return showStatus('profile', 'Сначала создайте личность.', 'err');
-    if (!confirm('Экспортировать профиль с ОТКРЫТЫМ приватным ключом?\nФайл можно будет импортировать без пароля, но при утечке ключ скомпрометирован.')) return;
-
-    let privB64;
-    if (identity.privEnc) {
-        const pwd = prompt('Пароль профиля (для расшифровки перед открытым экспортом):');
-        if (pwd === null) return;
-        try { privB64 = await decryptPrivB64(identity.privEnc, pwd); }
-        catch (err) { return showStatus('profile', err.message, 'err'); }
-    } else if (identity.privB64) {
-        privB64 = identity.privB64;
-    } else {
-        return showStatus('profile', 'В профиле нет приватного ключа.', 'err');
-    }
-
-    const out = {
-        uid: identity.uid,
-        pubB64: identity.pubB64,
-        privB64,
-        displayName: identity.displayName || identity.uid,
-        createdAt: identity.createdAt || Date.now()
-    };
-    const data = JSON.stringify(out, null, 2);
-    const blob = new Blob([data], { type: 'application/json' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `kalimba_identity_open_${identity.uid}.json`;
-    document.body.appendChild(link); link.click();
-    document.body.removeChild(link); URL.revokeObjectURL(link.href);
-    showStatus('profile', 'Файл содержит ПРИВАТНЫЙ КЛЮЧ В ОТКРЫТОМ ВИДЕ. Храните его офлайн.', 'info');
-}
-
 async function resetIdentityFlow() {
     if (!confirm('Удалить личность из этого браузера?\nБез экспорта ключа восстановить её невозможно!')) return;
     await idbDelete(IDB_KEY);
@@ -733,7 +696,7 @@ async function resetIdentityFlow() {
     showStatus('profile', 'Личность удалена.', 'info');
 }
 
-// Проверка подписи: спрашиваем пароль, расшифровываем privEnc, sign→verify
+// Проверка подписи: пароль обязателен
 async function verifyIdentityFlow() {
     const identity = currentIdentity || await idbGet(IDB_KEY);
     if (!identity) return showStatus('profile', 'Личность не найдена.', 'err');
